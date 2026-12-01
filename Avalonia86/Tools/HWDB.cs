@@ -249,7 +249,7 @@ internal static class HWDB
         public bool TryGetValue(string key, out ValueType value)
         {
             var v = this[key];
-            value = v.Value;
+            value = v.HasValue ? v.Value : new ValueType();
             return v.HasValue;
         }
     }
