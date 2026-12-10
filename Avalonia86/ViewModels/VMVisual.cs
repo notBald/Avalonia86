@@ -520,10 +520,12 @@ internal sealed class VMVisual : ReactiveObject
     /// <summary>
     /// Update the "time since" calculations
     /// </summary>
+    /// <remarks>Using the same timestamp.now for all calcs for consistency.</remarks>
     public void UpdateClocks(DateTime now)
     {
         {
-            var since_created = now - _created;
+            //Doing now > _created sine a time update can trigger "right before" a vm is created, but arrive here after the _created stamp is set.
+            var since_created = now > _created ? now - _created : TimeSpan.FromTicks(1);
             var time_since_ui_update = since_created - _since_created;
             if (DoTimeUpdate(since_created, time_since_ui_update))
             {
@@ -533,7 +535,7 @@ internal sealed class VMVisual : ReactiveObject
         }
         var since_run = now - _last_run;
         {
-            since_run = now - _last_run;
+            since_run = now > _last_run ? now - _last_run : TimeSpan.FromTicks(1);
             var time_since_ui_update = since_run - _since_run;
             if (DoTimeUpdate(since_run, time_since_ui_update))
             {
