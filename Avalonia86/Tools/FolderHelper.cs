@@ -418,16 +418,16 @@ internal static class FolderHelper
         try 
         {
             if (!Directory.Exists(path))
-                return DateTime.Now;
+                return DateTime.UtcNow;
 
             string filePath = Path.Combine(path, filename);
 
             if (File.Exists(filePath))
-                return File.GetCreationTime(filePath);
+                return File.GetCreationTimeUtc(filePath);
 
-            return Directory.GetCreationTime(path);
+            return Directory.GetCreationTimeUtc(path);
         }
-        catch { return DateTime.Now; }
+        catch { return DateTime.UtcNow; }
     }
 
     public static DateTime? GetAModifiedDate(string folderPath)

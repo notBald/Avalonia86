@@ -257,7 +257,7 @@ internal class Machine : IDisposable
         {
             if (_current != null)
             {
-                _current.UpdateClocks(DateTime.Now);
+                _current.UpdateClocks(DateTime.UtcNow);
             }
         });
     }
@@ -367,10 +367,10 @@ internal class Machine : IDisposable
             if (_fld_size_timer != null)
                 return null;
             last = _last_fld_chk;
-            _last_fld_chk = DateTime.Now;
+            _last_fld_chk = DateTime.UtcNow;
         }
 
-        var time_since_last_chk = DateTime.Now - last;
+        var time_since_last_chk = DateTime.UtcNow - last;
         if (time_since_last_chk > _sizeCheckInterval_running)
         {
             return FolderSizeCalculator.GetFolderSizeAsStr(mi.VMPath);
@@ -419,7 +419,7 @@ internal class Machine : IDisposable
                 if (_current_job_id == mi.JobID && _fld_size_timer != null)
                 {
                     _fld_size_timer.Dispose();
-                    _last_fld_chk = DateTime.Now;
+                    _last_fld_chk = DateTime.UtcNow;
                 }
                 _fld_size_timer = null;
             }
@@ -531,7 +531,7 @@ internal class Machine : IDisposable
         mi.VMSize = FolderSizeCalculator.GetFolderSizeAsStr(mi.VMPath);
         CheckFolders(mi);
 
-        lock (_throttle_timer) { _last_fld_chk = DateTime.Now; }
+        lock (_throttle_timer) { _last_fld_chk = DateTime.UtcNow; }
     }
 
     private void CheckFolders(MachineInfo mi)

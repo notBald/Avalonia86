@@ -312,7 +312,7 @@ internal static class VMCenter
                     _watch.Remove(vm.UID);
                 }
 
-                vis.CommitUptime(DateTime.Now);
+                vis.CommitUptime(DateTime.UtcNow);
 
                 var p = Process.GetProcessById(vm.Pid);
                 p.Kill();
@@ -357,7 +357,7 @@ internal static class VMCenter
             await ui.ShowError("An error occurred trying to stop the selected virtual machine.", e);
         }
 
-        w.CommitUptime(DateTime.Now);
+        w.CommitUptime(DateTime.UtcNow);
 
         CountRefresh();
 
@@ -783,7 +783,7 @@ internal static class VMCenter
     public static void Start(VMVisual vis, Window parent)
     {
         var ui = Program.Root;
-        var start_time = DateTime.Now;
+        var start_time = DateTime.UtcNow;
         string start_file = "";
 
         try

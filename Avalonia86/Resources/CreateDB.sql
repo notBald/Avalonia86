@@ -150,3 +150,13 @@ DROP TABLE Executables;
 --§
 ALTER TABLE Executables_new RENAME TO Executables;
 --§Main
+--§Version
+--§v1.4
+UPDATE VMs
+SET Created = strftime('%Y-%m-%dT%H:%M:%S', Created, 'utc')
+WHERE Created IS NOT NULL AND LENGTH(Created) >= 19;
+--§
+UPDATE VMs
+SET LastRun = strftime('%Y-%m-%dT%H:%M:%S', LastRun, 'utc')
+WHERE LastRun IS NOT NULL AND LENGTH(LastRun) >= 19;
+--§Main

@@ -494,7 +494,7 @@ internal sealed class VMVisual : ReactiveObject
         _last_run = TM.LastRun.HasValue ? TM.LastRun.Value : DateTime.MaxValue;
         _duration = TM.Uptime.HasValue ? TM.Uptime.Value : TimeSpan.Zero;
 
-        UpdateClocks(DateTime.Now);
+        UpdateClocks(DateTime.UtcNow);
         //Uptime is only set when running
         if (!IsRunning)
             Uptime = TimeDifferenceFormatter.FormatTimeDifferenceAccurate(TM.Uptime ?? TimeSpan.Zero, "None", "");
@@ -502,10 +502,10 @@ internal sealed class VMVisual : ReactiveObject
 
     public void SetLastRun(DateTime lastRun)
     {
-        var now = DateTime.Now;
+        var now = DateTime.UtcNow;
         TM.LastRun = lastRun;
         _last_run = lastRun;
-        _since_run = DateTime.Now - _last_run;
+        _since_run = now - _last_run;
         SinceRun = TimeDifferenceFormatter.FormatTimeDifference(_since_run, "Just now", "ago").Full;
 
         if (IsRunning)
@@ -524,7 +524,7 @@ internal sealed class VMVisual : ReactiveObject
     public void UpdateClocks(DateTime now)
     {
         {
-            //Doing now > _created sine a time update can trigger "right before" a vm is created, but arrive here after the _created stamp is set.
+            //Doing now > _created since a time update can trigger "right before" a vm is created, but arrive here after the _created stamp is set.
             var since_created = now > _created ? now - _created : TimeSpan.FromTicks(1);
             var time_since_ui_update = since_created - _since_created;
             if (DoTimeUpdate(since_created, time_since_ui_update))

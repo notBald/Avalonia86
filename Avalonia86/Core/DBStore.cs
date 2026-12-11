@@ -35,12 +35,12 @@ internal sealed class DBStore
     /// Increment when making any change in the DB layout
     /// </summary>
     /// <remarks>Do not set this to zero when incrementing the major version</remarks>
-    const int CUR_MINOR_DB_VER = 3;
+    const int CUR_MINOR_DB_VER = 4;
 
     /// <summary>
     /// Increment when you don't want the previous version of the app to open the new DB
     /// </summary>
-    const int CUR_MAJOR_DB_VER = 4;
+    const int CUR_MAJOR_DB_VER = 5;
 
     #region Static fields
 

@@ -66,7 +66,7 @@ public sealed class VMWatch
     {
         var vm = (e.Result as VMVisual) ?? _vis;
 
-        vm.CommitUptime(DateTime.Now);
+        vm.CommitUptime(DateTime.UtcNow);
 
         // Go through the listview, find the item representing the VM and update things accordingly
         //foreach (var item in allItems)
