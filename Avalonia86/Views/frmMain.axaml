@@ -770,7 +770,12 @@
 											<StackPanel DockPanel.Dock="Bottom">
 												<Grid ColumnDefinitions="*, *" RowDefinitions="*, *, *, *" Margin="0,0,0,2">
 													<TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Info.VmAge}"/>
-													<TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Machine.SinceCreated, TargetNullValue={DynamicResource Info.Unknown}, Mode=OneWay}" HorizontalAlignment="Right"/>
+													<Panel Grid.Row="0" Grid.Column="1" HorizontalAlignment="Right">
+														<TextBlock Text="{Binding Machine.SinceCreated, Mode=OneWay}"
+																   IsVisible="{Binding Machine.SinceCreated, Converter={x:Static ObjectConverters.IsNotNull}}" />
+														<TextBlock Text="{DynamicResource Info.Unknown}"
+																   IsVisible="{Binding Machine.SinceCreated, Converter={x:Static ObjectConverters.IsNull}}" />
+													</Panel>
 													<TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource Info.Uptime}"/>
 													<TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Machine.Uptime.Short, Mode=OneWay}" HorizontalAlignment="Right" ToolTip.Placement="Top">
 														<ToolTip.Tip>
@@ -783,7 +788,12 @@
 													<TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Info.PlayCount}"/>
 													<TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Machine.RunCount, Mode=OneWay}" HorizontalAlignment="Right"/>
 													<TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource Info.DiskUsage}"/>
-													<TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Machine.VMSize, TargetNullValue={DynamicResource Info.Calculating}, Mode=OneWay}" HorizontalAlignment="Right"/>
+													<Panel Grid.Row="3" Grid.Column="1" HorizontalAlignment="Right">
+														<TextBlock Text="{Binding Machine.VMSize, Mode=OneWay}"
+																	IsVisible="{Binding Machine.VMSize, Converter={x:Static ObjectConverters.IsNotNull}}" />
+														<TextBlock Text="{DynamicResource Info.Calculating}"
+																	IsVisible="{Binding Machine.VMSize, Converter={x:Static ObjectConverters.IsNull}}" />
+													</Panel>
 												</Grid>
 											</StackPanel>
 											<vm:ConditionalContentPanel>
