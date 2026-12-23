@@ -45,9 +45,9 @@ public class Download86Manager : ReactiveObject
         public const int MoveROMsToArchive = 3;
         public const int MoveAssetsToArchive = 4;
         public const int Store86BoxToDisk = 5;
-        public const int DownloadROMs = 5;
-        public const int ExtractROMs = 6;
-        public const int WriteROMsToDisk = 7;
+        public const int DownloadROMs = 6;
+        public const int ExtractROMs = 7;
+        public const int WriteROMsToDisk = 8;
         public const int DownloadAssets = 9;
         public const int ExtractAssets = 10;
         public const int WriteAssetsToDisk = 11;
