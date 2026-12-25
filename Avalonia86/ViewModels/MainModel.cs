@@ -124,18 +124,34 @@ internal class MainModel : ReactiveObject, IDisposable
     }
 
     private int _vm_idx = -1;
+
+    /// <summary>
+    /// Index of the selected machine, or -1 if there is none.
+    /// </summary>
+    /// <remarks>
+    /// This index goes stale when machines are added, removed or sorted, as the selected machine then moves
+    /// to a different position. Because of this, a different machine can end up being selected with the index
+    /// being the same as before. So always check the machine too when looking for changes.
+    /// </remarks>
     public int MachineIndex 
     { 
         get => _vm_idx;
         set
         {
-            if (value < 0 || value >= Settings.Machines.Count)
-                _selected_machine = Dummy;
-            else
-                _selected_machine = Machines[value];
-            if (_vm_idx != value)
-                this.RaisePropertyChanged(nameof(Machine));
-            this.RaiseAndSetIfChanged(ref _vm_idx, value);
+            //Note, "Machines" can have fewer items than "Settings.Machines", as it's filtered.
+            if (value < 0 || value >= Machines.Count)
+                value = -1;
+            var machine = value == -1 ? Dummy : Machines[value];
+
+            if (_vm_idx == value && ReferenceEquals(_selected_machine, machine))
+                return;
+
+            //Both are set before raising any events, as the listbox can set the selected machine in response.
+            _vm_idx = value;
+            _selected_machine = machine;
+
+            this.RaisePropertyChanged(nameof(Machine));
+            this.RaisePropertyChanged(nameof(MachineIndex));
         }
     }
 
