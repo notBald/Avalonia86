@@ -126,6 +126,7 @@ internal static class HWDB
     //========================= Generated using CreateHWDB
 
     public readonly static DBIndex Cdrom = new DBIndex("hw_cdrom", "value");
+    public readonly static DBIndex Char = new DBIndex("hw_char", "value"); //Devices for COM and LPT ports, such as modems
     public readonly static DBIndex Chipset = new DBIndex("hw_chipset", "value");
     public readonly static DBIndex Device = new DBIndex("hw_device", "value");
     public readonly static DBIndex Disk = new DBIndex("hw_disk", "value");
@@ -135,6 +136,7 @@ internal static class HWDB
     public readonly static DBIndex Machine = new DBIndex("hw_machine", "value");
     public readonly static DBIndex Mem = new DBIndex("hw_mem", "value");
     public readonly static DBIndex Network = new DBIndex("hw_network", "value");
+    public readonly static DBIndex Pcmcia = new DBIndex("hw_pcmcia", "value");
     public readonly static DBIndex Scsi = new DBIndex("hw_scsi", "value");
     public readonly static DBIndex Sio = new DBIndex("hw_sio", "value");
     public readonly static DBIndex Sound = new DBIndex("hw_sound", "value");

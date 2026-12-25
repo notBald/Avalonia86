@@ -274,6 +274,12 @@ internal static class L
         ["HW.CDDrive"] = "CD-drive:",
         ["HW.Mouse"] = "Mouse:",
         ["HW.Joystick"] = "Joystick:",
+        ["HW.Network"] = "Network",
+        ["HW.Net.Card"] = "Network:",
+        ["HW.Net.CardNr"] = "Network {0}:",
+        ["HW.Net.PcCard"] = "PC Card:",
+        ["HW.Net.Modem"] = "Modem:",
+        ["HW.Net.Onboard"] = "On-board",
 
         // Executable selector
         ["Exe.PreferredExe"] = "Preferred 86Box executable",
@@ -634,6 +640,12 @@ internal static class L
         ["HW.CDDrive"] = "光驱：",
         ["HW.Mouse"] = "鼠标：",
         ["HW.Joystick"] = "游戏杆：",
+        ["HW.Network"] = "网络",
+        ["HW.Net.Card"] = "网卡：",
+        ["HW.Net.CardNr"] = "网卡 {0}：",
+        ["HW.Net.PcCard"] = "PC 卡：",
+        ["HW.Net.Modem"] = "调制解调器：",
+        ["HW.Net.Onboard"] = "板载",
 
         // Executable selector
         ["Exe.PreferredExe"] = "首选 86Box 可执行文件",
@@ -994,6 +1006,12 @@ internal static class L
         ["HW.CDDrive"] = "光碟機：",
         ["HW.Mouse"] = "滑鼠：",
         ["HW.Joystick"] = "搖桿：",
+        ["HW.Network"] = "網路",
+        ["HW.Net.Card"] = "網路卡：",
+        ["HW.Net.CardNr"] = "網路卡 {0}：",
+        ["HW.Net.PcCard"] = "PC 卡：",
+        ["HW.Net.Modem"] = "數據機：",
+        ["HW.Net.Onboard"] = "內建",
 
         // Executable selector
         ["Exe.PreferredExe"] = "首選 86Box 執行檔",

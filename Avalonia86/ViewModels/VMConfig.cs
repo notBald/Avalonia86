@@ -5,6 +5,7 @@ using ReactiveUI;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 
 namespace Avalonia86.ViewModels;
 
@@ -26,6 +27,7 @@ public class VMConfig : ReactiveObject
     {
         _config = config;
         _isa_memory = new(ReadIsaMemory);
+        _network = new(ReadNetwork);
         CreateDicts();
     }
 
@@ -433,5 +435,56 @@ public class VMConfig : ReactiveObject
         }
     }
 
+    private readonly Lazy<List<NetworkDevice>> _network;
+
+    /// <summary>
+    /// If there is something to show in the network section
+    /// </summary>
+    public bool HasNetwork => _network.Value.Count > 0;
+
+    /// <summary>
+    /// Network cards and modems. Empty if there are none.
+    /// </summary>
+    public IReadOnlyList<NetworkDevice> Network => _network.Value;
+
+    private List<NetworkDevice> ReadNetwork()
+    {
+        var found = NetworkDevices.Find(_config);
+        var devices = new List<NetworkDevice>(found.Count);
+
+        //The number is only of interest when there's more than one
+        bool one_card = found.Count(d => d.Type == NetworkDeviceType.Card) == 1;
+
+        foreach (var device in found)
+        {
+            string name = device.InternalName;
+
+            if (name == "internal")
+                name = L.T("HW.Net.Onboard");
+            else if (HWDB.Network.TryGetValue(name, out string full_name) || HWDB.Char.TryGetValue(name, out full_name)
+                || HWDB.Pcmcia.TryGetValue(name, out full_name))
+                name = full_name;
+
+            string label = device.Type switch
+            {
+                NetworkDeviceType.Modem => L.T("HW.Net.Modem"),
+                NetworkDeviceType.PcCard => L.T("HW.Net.PcCard"),
+                _ => one_card ? L.T("HW.Net.Card") : string.Format(L.T("HW.Net.CardNr"), device.Nr)
+            };
+
+            if (device.Type == NetworkDeviceType.Modem)
+                name = $"{name} (COM{device.Nr})";
+
+            devices.Add(new NetworkDevice(label, name));
+        }
+
+        return devices;
+    }
+
     public bool IsSameDict(RawConfig config) => ReferenceEquals(config, _config);
 }
+
+/// <summary>
+/// A line in the network section
+/// </summary>
+public sealed record NetworkDevice(string Label, string Name);

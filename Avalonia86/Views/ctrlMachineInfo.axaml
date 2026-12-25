@@ -83,6 +83,26 @@
 						<SelectableTextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Joystick, Mode=OneWay}" />
 					</Grid>
 				</Expander>
+				<!-- Only shown when there's something to show, so it has to be the last one. Otherwise the ones below would jump around. -->
+				<Expander HorizontalAlignment="Stretch" Header="{DynamicResource HW.Network}" IsExpanded="True"
+						  IsVisible="{Binding HasNetwork, Mode=OneWay}">
+					<!-- The shared size makes the labels equally wide, so that the names line up -->
+					<ItemsControl ItemsSource="{Binding Network, Mode=OneWay}" Grid.IsSharedSizeScope="True">
+						<ItemsControl.ItemTemplate>
+							<DataTemplate x:DataType="vm:NetworkDevice">
+								<Grid>
+									<Grid.ColumnDefinitions>
+										<ColumnDefinition Width="Auto" SharedSizeGroup="NetworkLabel" />
+										<ColumnDefinition Width="5" />
+										<ColumnDefinition Width="Auto" />
+									</Grid.ColumnDefinitions>
+									<TextBlock Grid.Column="0" Text="{Binding Label, Mode=OneWay}" />
+									<SelectableTextBlock Grid.Column="2" Text="{Binding Name, Mode=OneWay}" />
+								</Grid>
+							</DataTemplate>
+						</ItemsControl.ItemTemplate>
+					</ItemsControl>
+				</Expander>
 			</StackPanel>
 		</ScrollViewer>
 	</Border>
