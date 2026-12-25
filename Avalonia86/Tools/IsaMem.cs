@@ -23,7 +23,8 @@ internal enum MemoryAllocationMode
     FixedBasePlusExpansion,
     VariableBasePlusExtended,
     SoftwareConfigured,
-    DedicatedEmsOnly
+    DedicatedEmsOnly,
+    TwoUMBBanks,
 }
 
 /// <summary>
@@ -207,12 +208,24 @@ internal static class IsaMemDefaultsDb
                 AllocationMode: MemoryAllocationMode.StandardLinearAndRemainderEms
             ),
             ["ev165a"] = new(
-                CardType: "ev165a",
+                CardType: "ev165a", // Everex Maxi Magic EV-165A
                 DefaultTotalSizeKb: 256,
                 DefaultStartKb: 64,
                 AllocationMode: MemoryAllocationMode.StandardLinearAndRemainderEms
             ),
-            ["genericat"] = new(CardType: "genericat", DefaultTotalSizeKb: 512, DefaultStartKb: 1024),
+            ["ev178"] = new(
+                CardType: "ev178", // Everex EV-178
+                DefaultTotalSizeKb: 2048,
+                DefaultStartKb: 1024,
+                DefaultLengthKb: 0,
+                LengthRangeMinKb: 0,
+                LengthRangeMaxKb: 640,
+                SupportsEms: true,
+                DefaultEmsEnabled: true,
+                AllocationMode: MemoryAllocationMode.LimitedLinearXMSAndRemainderEms,
+                FixedLowBankKb: 0
+            ),
+            ["genericat"] = new(CardType: "genericat", DefaultTotalSizeKb: 512, DefaultStartKb: 1024), // Generic PC/AT Memory Expansion
             ["ibmat"] = new(
                 CardType: "ibmat", // IBM PC/AT Memory Expansion
                 DefaultTotalSizeKb: 512, 
@@ -221,18 +234,41 @@ internal static class IsaMemDefaultsDb
                 FixedLowBankStartKb: 512,
                 FixedLowBankKb: 640 //basemem
                ), 
-            ["ibmat_512k"] = new(CardType: "ibmat_512k", DefaultTotalSizeKb: 512, DefaultStartKb: 1024),
-            ["ibmat_2mb"] = new(CardType: "ibmat_2mb", DefaultTotalSizeKb: 2048, DefaultStartKb: 1024),
-            ["ibmat_128k"] = new(CardType: "ibmat_128k", DefaultTotalSizeKb: 128, DefaultStartKb: 512),
+            ["ibmat_512k"] = new(CardType: "ibmat_512k", DefaultTotalSizeKb: 512, DefaultStartKb: 1024), //IBM PC/AT 512KB Memory Expansion Option
+            ["ibmat_2mb"] = new(CardType: "ibmat_2mb", DefaultTotalSizeKb: 512, DefaultStartKb: 1024), //IBM PC/AT 512KB/2MB Memory Expansion Option
+            ["ibmat_128k"] = new(CardType: "ibmat_128k", DefaultTotalSizeKb: 128, DefaultStartKb: 512), //IBM PC/AT 128KB Memory Expansion Option
+            ["ibmat_640k"] = new(
+                CardType: "ibmat_640k", //IBM PC/AT 128KB/640KB Memory Expansion Option
+                DefaultTotalSizeKb: 640, 
+                DefaultStartKb: 1024,
+                FixedLowBankKb: 128,
+                FixedLowBankStartKb: 512,
+                AllocationMode: MemoryAllocationMode.VariableBasePlusExtended
+            ), 
             ["p5pak"] = new(CardType: "p5pak", DefaultTotalSizeKb: 128, DefaultStartKb: 512),
-            ["ibmxt"] = new(CardType: "ibmxt", DefaultTotalSizeKb: 128, DefaultStartKb: 256),
+            ["ibmxt"] = new(CardType: "ibmxt", DefaultTotalSizeKb: 128, DefaultStartKb: 256), // IBM PC/XT 64/256K Memory Expansion Option
             ["mplus2"] = new(CardType: "mplus2", DefaultTotalSizeKb: 64, DefaultStartKb: 256), // AST MegaPlus II
             ["a6pak"] = new(CardType: "a6pak", DefaultTotalSizeKb: 64, DefaultStartKb: 256),  // AST SixPakPlus
-            ["ibmxt_64k"] = new(CardType: "ibmxt_64k", DefaultTotalSizeKb: 64, DefaultStartKb: 64),
+            ["ibmxt_64k"] = new(CardType: "ibmxt_64k", DefaultTotalSizeKb: 64, DefaultStartKb: 64), // IBM PC/XT 64K Memory Expansion Option
             ["msramcard"] = new(CardType: "msramcard", DefaultTotalSizeKb: 64, DefaultStartKb: 0),
             ["mssystemcard"] = new(CardType: "mssystemcard", DefaultTotalSizeKb: 64, DefaultStartKb: 0),
-            ["ibmxt_32k"] = new(CardType: "ibmxt_32k", DefaultTotalSizeKb: 32, DefaultStartKb: 64),
-            ["genericxt"] = new(CardType: "genericxt", DefaultTotalSizeKb: 16, DefaultStartKb: 0)
+            ["ibmxt_32k"] = new(CardType: "ibmxt_32k", DefaultTotalSizeKb: 32, DefaultStartKb: 64), // IBM PC/XT 32K Memory Expansion Option
+            ["genericxt"] = new(CardType: "genericxt", DefaultTotalSizeKb: 16, DefaultStartKb: 0), // Generic PC/XT Memory Expansion
+            ["genericumb"] = new(
+                CardType: "genericumb", // Generic PC/UMB Memory Expansion
+                DefaultTotalSizeKb: 160, 
+                DefaultStartKb: 800,
+                FixedLowBankStartKb: 704,
+                FixedLowBankKb: 0,
+                AllocationMode: MemoryAllocationMode.TwoUMBBanks
+             ),
+            ["ibm_xma_isa_2mb"] = new(
+                CardType: "ibm_xma_isa_2mb", // IBM XMA ISA 2MB
+                DefaultTotalSizeKb: 2048,
+                DefaultStartKb: 1024,
+                DefaultLengthKb: 2048,
+                AllocationMode: MemoryAllocationMode.LimitedLinearXMSAndRemainderEms //XMS only
+            )
         };
 }
 
@@ -272,8 +308,6 @@ public sealed class IsaMem
     {
         if (!IsaMemDefaultsDb.ByCardType.TryGetValue(memCard, out var defaults))
             return null;
-
-        cfg ??= new Dictionary<string, string>();
 
         if (defaults.RequiresBaseKeyToEnable && !cfg.ContainsKey("base"))
             return null;
@@ -382,6 +416,8 @@ public sealed class IsaMem
 
     private void AddCardFromSpec(string memCard, IDictionary<string, string>? cfg)
     {
+        cfg ??= new Dictionary<string, string>();
+
         ResolvedCardMemorySpec? spec = ResolveCardSpec(memCard, cfg, _is286);
         if (spec is null)
             return;
@@ -393,6 +429,24 @@ public sealed class IsaMem
 
         switch (defaults.AllocationMode)
         {
+            case MemoryAllocationMode.TwoUMBBanks: //Two upper memory blocks
+                {
+                    var umb_start = ParseIntOrDefault(cfg, "umb1_start", defaults.DefaultStartKb ?? 0);
+                    var umb_size = ParseIntOrDefault(cfg, "umb1_size", defaults.DefaultTotalSizeKb ?? 0);
+                    if (umb_size > 0 && umb_start < 1024)
+                    {
+                        _baseRanges.Add((umb_start, umb_size));
+                    }
+
+                    umb_start = ParseIntOrDefault(cfg, "umb2_start", defaults.FixedLowBankStartKb ?? 0);
+                    umb_size = ParseIntOrDefault(cfg, "umb2_size", defaults.FixedLowBankKb ?? 0);
+                    if (umb_size > 0 && umb_start < 1024)
+                    {
+                        _baseRanges.Add((umb_start, umb_size));
+                    }
+                }
+                break;
+
             case MemoryAllocationMode.DedicatedEmsOnly:
                 if (spec.EmsEnabled && total > 0)
                 {

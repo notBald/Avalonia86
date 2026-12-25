@@ -465,7 +465,7 @@ public class Download86Manager : ReactiveObject
         string zip_url, bool DL_ROMs)
     {
         string what = DL_ROMs ? "ROMs" : "Assets";
-        string what2 = DL_ROMs ? "Assets" : "Asset files";
+        string what2 = DL_ROMs ? "ROMs" : "Asset files";
         int download = DL_ROMs ? Operation.DownloadROMs : Operation.DownloadAssets;
         int extract = DL_ROMs ? Operation.ExtractROMs : Operation.ExtractAssets;
 
@@ -483,7 +483,7 @@ public class Download86Manager : ReactiveObject
                 return false;
             }
 
-            var files_bytes = response.Content.Headers.ContentLength ?? 80 * 1024 * 1024;
+            var files_bytes = response.Content.Headers.ContentLength ?? 90 * 1024 * 1024;
             job.AddLog($"Downloading {FolderSizeCalculator.ConvertBytesToReadableSize(files_bytes)}");
 
             using (var zip = await response.Content.ReadAsStreamAsync())

@@ -28,7 +28,7 @@ public class ProgressCalculator
     public double CalculateProgress(int operation, double progress, double total)
     {
         // Calculate the progress percentage for the current operation
-        double currentProgressPercentage = (progress / total) * _percentages[operation];
+        double currentProgressPercentage = Math.Min((progress / total) * _percentages[operation], _percentages[operation]);
 
         // Calculate the cumulative progress of previous operations
         double cumulativePreviousPercentage = 0;
