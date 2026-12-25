@@ -27,6 +27,10 @@
 		<Style Selector="Grid">
 			<Setter Property="Margin" Value="2, 0, 0, 0" />
 		</Style>
+		<!-- Used when the memory is set up in an odd way. The tooltip tells why. -->
+		<Style Selector="SelectableTextBlock.error">
+			<Setter Property="Foreground" Value="Red" />
+		</Style>
 	</UserControl.Styles>
 	<Border BorderBrush="{DynamicResource TopLeftBorder}" BorderThickness="1, 1, 0, 0">
 		<ScrollViewer VerticalAlignment="Stretch">
@@ -38,7 +42,9 @@
 						<TextBlock Grid.Row="1" Grid.Column="0" Text="{DynamicResource HW.Type}" />
 						<SelectableTextBlock Grid.Row="1" Grid.Column="2" Text="{Binding SystemType, Mode=OneWay}" />
 						<TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource HW.Memory}" />
-						<SelectableTextBlock Grid.Row="2" Grid.Column="2" Text="{Binding SystemMemory, Mode=OneWay}" />
+						<SelectableTextBlock Grid.Row="2" Grid.Column="2" Text="{Binding SystemMemory, Mode=OneWay}"
+											 Classes.error="{Binding HasMemoryProblem, Mode=OneWay}"
+											 ToolTip.Tip="{Binding MemoryDetails, Mode=OneWay}" />
 						<TextBlock Grid.Row="3" Grid.Column="0" Text="{DynamicResource HW.CPU}" />
 						<SelectableTextBlock Grid.Row="3" Grid.Column="2" Text="{Binding CPUandMHz, Mode=OneWay}" />
 					</Grid>

@@ -1,4 +1,5 @@
 ﻿using Avalonia86.Core;
+using Avalonia86.Localization;
 using Avalonia86.Tools;
 using ReactiveUI;
 using System;
@@ -20,10 +21,11 @@ public class VMConfig : ReactiveObject
 
     public bool IsDefault => _config.Count == 0;
 
-    public VMConfig() { _config = new RawConfig(); CreateDicts(); }
+    public VMConfig() : this(new RawConfig()) { }
     internal VMConfig(RawConfig config)
     {
         _config = config;
+        _isa_memory = new(ReadIsaMemory);
         CreateDicts();
     }
 
@@ -84,35 +86,100 @@ public class VMConfig : ReactiveObject
         }
     }
 
-    public string SystemMemory
+    /// <summary>
+    /// Memory on the motherboard
+    /// </summary>
+    private int BoardMemoryKb
     {
         get
         {
-            long memoryBytes = 1024L * 64; // Default fallback in bytes
-
-            if (_machine.TryGetValue("mem_size", out string? strMem) &&
-                int.TryParse(strMem, NumberStyles.Integer, CultureInfo.InvariantCulture, out int kbMem) &&
-                kbMem >= 0)
+            if (_machine.TryGetValue("mem_size", out string mem) &&
+                int.TryParse(mem, NumberStyles.Integer, CultureInfo.InvariantCulture, out int kb) &&
+                kb >= 0)
             {
-                if (SystemType is "8088" or "8086" or "ISA")
-                {
-                    var isamem = IsaMem.TryCalculateFromConfig(
-                        config: _config,
-                        baseSystemMemoryKb: (uint)kbMem,
-                        is286: SystemType is "ISA");
-
-                    if (isamem is not null)
-                    {
-                        kbMem = (int)isamem.ContinuousMemoryKb;
-                    }
-                }
-
-                memoryBytes = (long)kbMem * 1024;
+                return kb;
             }
 
-            return FolderSizeCalculator.ConvertBytesToReadableSize(memoryBytes);
+            return 64;
         }
     }
+
+    /// <summary>
+    /// Null if there are no ISA memory cards. Only created once, as this object is recreated when the config changes.
+    /// </summary>
+    private readonly Lazy<IsaMemorySummary> _isa_memory;
+
+    private IsaMemorySummary ReadIsaMemory()
+    {
+        var type = SystemType;
+
+        if (type is "8088" or "8086" or "ISA")
+            return IsaMem.Read(_config, BoardMemoryKb, is286: type is "ISA");
+
+        return null;
+    }
+
+    /// <summary>
+    /// Memory on the motherboard and ISA cards, not including EMS and upper memory.
+    /// </summary>
+    public string SystemMemory => FormatKb(_isa_memory.Value?.TotalKb ?? BoardMemoryKb);
+
+    /// <summary>
+    /// The ISA memory cards are set up in a way that is probably not intended. See MemoryDetails for the reason.
+    /// </summary>
+    public bool HasMemoryProblem => _isa_memory.Value?.Problems.Count > 0;
+
+    /// <summary>
+    /// What kind of memory the machine has, and what's wrong with it. Null when there are no ISA memory cards.
+    /// </summary>
+    public string MemoryDetails
+    {
+        get
+        {
+            var mem = _isa_memory.Value;
+            if (mem == null)
+                return null;
+
+            var lines = new List<string>();
+
+            add_size("HW.Mem.Conventional", mem.ConventionalKb);
+            add_size("HW.Mem.Upper", mem.UpperKb);
+            add_size("HW.Mem.Extended", mem.ExtendedKb);
+            add_size("HW.Mem.Ems", mem.EmsKb);
+            add_size("HW.Mem.Software", mem.SoftwareConfiguredKb);
+
+            foreach (var card in mem.UnknownCards)
+                lines.Add(string.Format(L.T("HW.Mem.Unknown"), card));
+
+            if (mem.Problems.Count > 0)
+            {
+                lines.Add("");
+                foreach (var problem in mem.Problems)
+                    lines.Add(Describe(problem));
+            }
+
+            return string.Join(Environment.NewLine, lines);
+
+            void add_size(string text, int kb)
+            {
+                if (kb > 0)
+                    lines.Add(string.Format(L.T(text), FormatKb(kb)));
+            }
+        }
+    }
+
+    private static string Describe(MemoryProblem p)
+    {
+        return p.Type switch
+        {
+            MemoryProblemType.Gap => string.Format(L.T("HW.Mem.Gap"), p.Range.Start, p.Range.End),
+            MemoryProblemType.Overlap => string.Format(L.T("HW.Mem.Overlap"), p.Range.Start, p.Range.End,
+                p.Card, p.OtherCard ?? L.T("HW.Mem.Motherboard")),
+            _ => string.Format(L.T("HW.Mem.Unused"), p.Card)
+        };
+    }
+
+    private static string FormatKb(int kb) => FolderSizeCalculator.ConvertBytesToReadableSize(kb * 1024L);
 
     public string CPU
     {
@@ -148,147 +215,6 @@ public class VMConfig : ReactiveObject
             return $"{CPU} / {Clockspeed:0.##} MHz";
         }
     }
-
-
-    //public (string start, string size)[] IsaMemory
-    //{
-    //    get
-    //    {
-    //        //Known issue:
-    //        // Should look at the start address. If memory overlaps, it should only be counted once.
-    //        List<(string start, string size)> list = new List<(string start, string size)>(4);
-
-    //        for (int c = 0; c < 4; c++)
-    //        {
-    //            if (_other.TryGetValue("isamem" + c + "_type", out string mem_card))
-    //            {
-    //                MemInfo def_range = null;
-
-    //                //a6pak286 - AST SixPak 256 (memory)
-    //                // This card has jumpers. I don't know what they mean.
-
-    //                switch (mem_card)
-    //                {
-    //                    case "brat": //BocaRAM/AT
-    //                        //This card has EMS memory that is currently not counted.
-    //                        def_range = new("512", "0", false, "268H");
-    //                        break;
-    //                    case "a6pakprem": //AST SixPakPremium
-    //                        def_range = new("1024", "0", false, "218H");
-    //                        break;
-    //                    case "rampagev1":
-    //                    case "rampage": //AST RAMpage/XT
-    //                        //This card has EMS memory that is currently not counted.
-    //                        def_range = new("256", "640", false, "218H");
-    //                        break;
-    //                    case "rampageat": //AST RAMpage AT
-    //                        //This card has EMS memory that is currently not counted.
-    //                        def_range = new("1024", "512", false, "218H");
-    //                        break;
-    //                    case "ibmat_640k": //Has two mem chips
-    //                        list.Add(("512", "128")); //In the source it seems the machine just sets the total to 640k, so it might be more correct to do list.Add(("0", "640")) 
-    //                        def_range = new("1024", "512");
-    //                        break;
-    //                    case "lotechems": // Lo-tech EMS Board
-    //                        def_range = new(null, "2048", true, "260H");
-    //                        break;
-    //                    case "brxt": // BocaRAM/XT
-    //                        def_range = new(null, "512", true, "268H");
-    //                        break;
-    //                    case "ev158a": // Everex EV-158A
-    //                        //Known issue: Ignoring the 268H > 2MB range
-    //                        //def_range = new(null, "2048", false, "258H"); //I am unsure
-    //                        break;
-    //                    case "ev159": // Everex EV-159 RAM 3000 Deluxe
-    //                        //Known issue: Ignoring the 268H > 2MB range
-    //                        def_range = new("0", "512", false, "258H");
-    //                        break;
-    //                    case "ev178":
-    //                        //I am not sure
-    //                        break;
-    //                    case "genericat": // Generic PC/AT Memory Expansion
-    //                    case "ibmat_2mb":
-    //                    case "ibmat_512k":
-    //                    case "ibmat": // IBM PC/AT Memory Expansion
-    //                        def_range = new("1024", "512");
-    //                        break;
-    //                    case "ems5150": // Micro Mainframe EMS-5150(T)
-    //                        //This card is disabled by default
-    //                        def_range = new(null, "256", false, null);
-    //                        break;
-    //                    case "ev165a": // Everex Maxi Magic EV-165A
-    //                        def_range = new("64", "256", false, "258H");
-    //                        break;
-    //                    case "p5pak": // Paradise Systems 5-PAK
-    //                    case "ibmat_128k":
-    //                        def_range = new("512", "128");
-    //                        break;
-    //                    case "ibmxt": // IBM PC/XT 64/256K Memory Expansion Option
-    //                        def_range = new("256", "128");
-    //                        break;
-    //                    case "mplus2": // AST MegaPlus II
-    //                    case "a6pak": // AST SixPakPlus
-    //                        def_range = new("256", "64");
-    //                        break;
-    //                    case "ibmxt_64k": // IBM PC/XT 64K Memory Expansion Option
-    //                        def_range = new("64", "64");
-    //                        break;
-    //                    case "msramcard": // Microsoft RAMCard
-    //                    case "mssystemcard": // Microsoft SystemCard
-    //                        def_range = new("0", "64");
-    //                        break;
-    //                    case "ibmxt_32k": // IBM PC/XT 32K Memory Expansion Option
-    //                        def_range = new("64", "32");
-    //                        break;
-    //                    case "genericxt": // Generic PC/XT Memory Expansion
-    //                        def_range = new("0", "16");
-    //                        break;
-    //                }
-
-    //                if (HWDB.Device.TryGetValue(mem_card, out string full_name) 
-    //                    && _config.TryGetValue(full_name+" #"+(c+1), out var dict))
-    //                {
-    //                    string start = null;
-    //                    string size = null;
-    //                    bool is_ems = def_range != null && def_range.ems;
-
-    //                    if (!dict.TryGetValue("size", out size) && def_range != null)
-    //                        size = def_range.size;
-    //                    if (!dict.TryGetValue("start", out start) && def_range != null)
-    //                        start = def_range.start;
-
-    //                    if (start == null && def_range != null && !def_range.ems)
-    //                    {
-    //                        //This is the ems5150. It is disabled if the base key is not there
-    //                        if (!dict.ContainsKey("base"))
-    //                            size = null;
-
-    //                        is_ems = true;
-    //                    }
-
-
-    //                    if (dict.ContainsKey("ems"))
-    //                        is_ems = dict["ems"] == "1";
-
-    //                    //For now we blindly add EMS
-    //                    if (is_ems)
-    //                        start = null;
-
-    //                    if (size != null)
-    //                        list.Add((start, size));
-    //                }
-    //                else if (def_range != null)
-    //                {
-    //                    //The ems5150 is disabled, so we filter it out here
-    //                    if(def_range.start != null && !def_range.ems)
-    //                        list.Add((def_range.start, def_range.size));
-    //                }
-    //            }
-    //        }
-
-    //        return list.ToArray();
-    //    }
-    //}
 
     public string System2D
     {
