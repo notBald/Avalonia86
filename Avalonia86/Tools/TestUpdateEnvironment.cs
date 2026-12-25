@@ -60,8 +60,6 @@ internal sealed class TestUpdateEnvironment : IUpdateEnvironment
 
     public string[] GetFiles(string folder) => Directory.GetFiles(folder).Where(f => !_removed.Contains(f)).ToArray();
 
-    public string GetUniqueFolderName(string path, string name) => FolderHelper.EnsureUniqueFolderName(path, name);
-
     public void CreateDirectory(string path) => _changes.Add($"Create folder {path}");
 
     public void MoveFile(string from, string to)
@@ -75,6 +73,8 @@ internal sealed class TestUpdateEnvironment : IUpdateEnvironment
         _removed.Add(from);
         _changes.Add($"Move folder {from} to {to}");
     }
+
+    public void DeleteEmptyDirectory(string path) => _changes.Add($"Delete folder {path}");
 
     public void DeleteFile(string path)
     {

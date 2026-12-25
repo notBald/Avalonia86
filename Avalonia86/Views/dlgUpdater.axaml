@@ -35,6 +35,11 @@
 			<Setter Property="Foreground" Value="Red" />
 		</Style>
 
+		<!-- Used when the current build won't be archived because of its name -->
+		<Style Selector="TextBlock.note">
+			<Setter Property="FontWeight" Value="Bold" />
+		</Style>
+
 		<!-- The list of builds, where official releases stand out -->
 		<Style Selector="ListBox.builds ListBoxItem">
 			<Setter Property="Padding" Value="8, 3" />
@@ -166,11 +171,11 @@
 										<TextBlock Text="{DynamicResource Upd.Name}" Grid.Column="0" Grid.Row="0" VerticalAlignment="Center" />
 										<TextBox Text="{Binding ArchiveName}" Grid.Column="2" Grid.Row="0" HorizontalAlignment="Stretch" />
 										<TextBlock Text="{DynamicResource Upd.Version}" Grid.Column="0" Grid.Row="1" VerticalAlignment="Center" Margin="0, 2, 0, 0" />
-										<TextBox Text="{Binding ArchiveVersion}" Grid.Column="2" Grid.Row="1" HorizontalAlignment="Stretch" Margin="0, 2, 0, 0" />
+										<TextBox Text="{Binding ArchiveVersion}" IsEnabled="{Binding WillArchive, Mode=OneWay}" Grid.Column="2" Grid.Row="1" HorizontalAlignment="Stretch" Margin="0, 2, 0, 0" />
 										<TextBlock Text="{DynamicResource Upd.Comment}" Grid.Column="0" Grid.Row="2" VerticalAlignment="Center" Margin="0, 2, 0, 0" />
-										<TextBox Text="{Binding ArchiveComment}" Grid.Column="2" Grid.Row="2" HorizontalAlignment="Stretch" Margin="0, 2, 0, 0" />
+										<TextBox Text="{Binding ArchiveComment}" IsEnabled="{Binding WillArchive, Mode=OneWay}" Grid.Column="2" Grid.Row="2" HorizontalAlignment="Stretch" Margin="0, 2, 0, 0" />
 									</Grid>
-									<TextBlock TextTrimming="CharacterEllipsis" Text="{DynamicResource Upd.ArchiveNote}" />
+									<TextBlock TextWrapping="Wrap" Classes.note="{Binding HasArchiveNameProblem, Mode=OneWay}" Text="{Binding ArchiveNote, Mode=OneWay}" />
 								</StackPanel>
 							</gb:GroupBox>
 						</StackPanel>

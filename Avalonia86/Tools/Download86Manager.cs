@@ -474,13 +474,43 @@ public class Download86Manager : ReactiveObject
     }
 
     /// <summary>
+    /// The folder a build will be archived to
+    /// </summary>
+    /// <returns>Null if the name can't be used for a folder</returns>
+    internal static string GetArchiveFolder(string archive_path, string name)
+    {
+        if (string.IsNullOrWhiteSpace(archive_path) || string.IsNullOrWhiteSpace(name))
+            return null;
+
+        name = FolderHelper.RemoveProblematicPathCharacters(name.Trim());
+
+        return string.IsNullOrWhiteSpace(name) ? null : Path.Combine(archive_path, name);
+    }
+
+    /// <summary>
     /// Moves the current 86Box to the archive, along with ROMs and assets if they are going to be replaced.
     /// </summary>
+    /// <remarks>
+    /// It's all or nothing. If something goes wrong, what has been moved is moved back.
+    /// </remarks>
     private void ArchiveCurrent(DownloadJob job, Installation install, ProgressCalculator progress)
     {
+        string path = null;
+        var moved_files = new List<(string From, string To)>();
+        var moved_folders = new List<(string From, string To)>();
+
         try
         {
-            var path = _env.GetUniqueFolderName(job.ArchivePath, job.ArchiveName);
+            path = GetArchiveFolder(job.ArchivePath, job.ArchiveName)
+                ?? throw new IOException($"\"{job.ArchiveName}\" can't be used as the name of a folder");
+
+            //The dialog checks this too, so this only happens if the folder has been created in the meantime.
+            if (_env.DirectoryExists(path) || _env.FileExists(path))
+            {
+                var existing = path;
+                path = null; //<-- Not ours, so don't clean it up
+                throw new IOException($"{existing} already exists");
+            }
 
             job.AddLog($"Archiving to: {path}");
 
@@ -491,18 +521,19 @@ public class Download86Manager : ReactiveObject
             {
                 var name = Path.GetFileName(files[c]);
                 _env.MoveFile(files[c], Path.Combine(path, name));
+                moved_files.Add((files[c], Path.Combine(path, name)));
                 job.AddLog($" - {name}");
 
                 progress.Report(UpdateStage.Move86BoxToArchive, c + 1, files.Length);
             }
 
             //If we're not downloading new ROMs or assets, the current ones stay where they are.
-            if (job.WillArchiveROMs)
-                ArchiveFolder(job, "ROMs", install.RomFolder, Path.Combine(path, "roms"));
+            if (job.WillArchiveROMs && ArchiveFolder(job, "ROMs", install.RomFolder, Path.Combine(path, "roms")))
+                moved_folders.Add((install.RomFolder, Path.Combine(path, "roms")));
             progress.Complete(UpdateStage.MoveROMsToArchive);
 
-            if (job.WillArchiveAssets)
-                ArchiveFolder(job, "Assets", install.AssetFolder, Path.Combine(path, "assets"));
+            if (job.WillArchiveAssets && ArchiveFolder(job, "Assets", install.AssetFolder, Path.Combine(path, "assets")))
+                moved_folders.Add((install.AssetFolder, Path.Combine(path, "assets")));
             progress.Complete(UpdateStage.MoveAssetsToArchive);
 
             //Adds a new entry
@@ -516,17 +547,45 @@ public class Download86Manager : ReactiveObject
         catch (Exception e)
         {
             job.Error("Error: " + e.Message);
+
+            if (path != null)
+                UndoArchive(job, path, moved_files, moved_folders);
+
             throw new IOException("Failed to archive current version - stopping.", e);
+        }
+    }
+
+    /// <summary>
+    /// Puts everything back where it was
+    /// </summary>
+    private void UndoArchive(DownloadJob job, string path, List<(string From, string To)> files, List<(string From, string To)> folders)
+    {
+        if (files.Count + folders.Count > 0)
+            job.AddLog("Moving the files back");
+
+        //Does as much as possible, even if there are more errors.
+        foreach (var (from, to) in files)
+            undo(() => _env.MoveFile(to, from), from);
+        foreach (var (from, to) in folders)
+            undo(() => _env.MoveDirectory(to, from), from);
+
+        undo(() => _env.DeleteEmptyDirectory(path), path);
+
+        void undo(Action action, string what)
+        {
+            try { action(); }
+            catch (Exception e) { job.Error($"Failed to restore {what}: {e.Message}"); }
         }
     }
 
     /// <summary>
     /// Failing to archive ROMs or assets isn't considered serious enough to stop the update.
     /// </summary>
-    private void ArchiveFolder(DownloadJob job, string what, string source, string dest)
+    /// <returns>True if it was moved</returns>
+    private bool ArchiveFolder(DownloadJob job, string what, string source, string dest)
     {
         if (!_env.DirectoryExists(source))
-            return;
+            return false;
 
         try
         {
@@ -534,8 +593,13 @@ public class Download86Manager : ReactiveObject
             job.AddLog(" - Source: " + source);
             job.AddLog(" - Dest: " + dest);
             _env.MoveDirectory(source, dest);
+            return true;
         }
-        catch (Exception e) { job.Error($"Failed to archive {what}: {e.Message}"); }
+        catch (Exception e)
+        {
+            job.Error($"Failed to archive {what}: {e.Message}");
+            return false;
+        }
     }
 
     private void Store86Box(DownloadJob job, Installation install, List<ExtractedFile> files, ProgressCalculator progress)

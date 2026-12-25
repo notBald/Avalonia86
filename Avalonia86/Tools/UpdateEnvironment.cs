@@ -1,6 +1,7 @@
 using Avalonia86.API;
 using Avalonia86.Core;
 using Avalonia86.Xplat;
+using System;
 using System.IO;
 using System.Net.Http;
 
@@ -37,11 +38,15 @@ internal interface IUpdateEnvironment
     /// </summary>
     string[] GetFiles(string folder);
 
-    string GetUniqueFolderName(string path, string name);
-
     void CreateDirectory(string path);
     void MoveFile(string from, string to);
     void MoveDirectory(string from, string to);
+
+    /// <summary>
+    /// Does nothing if there's something in the folder, or if it does not exist
+    /// </summary>
+    void DeleteEmptyDirectory(string path);
+
     void DeleteFile(string path);
 
     /// <summary>
@@ -81,13 +86,51 @@ internal sealed class LiveUpdateEnvironment : IUpdateEnvironment
 
     public string[] GetFiles(string folder) => Directory.GetFiles(folder);
 
-    public string GetUniqueFolderName(string path, string name) => FolderHelper.EnsureUniqueFolderName(path, name);
-
     public void CreateDirectory(string path) => Directory.CreateDirectory(path);
 
     public void MoveFile(string from, string to) => File.Move(from, to);
 
-    public void MoveDirectory(string from, string to) => Directory.Move(from, to);
+    public void MoveDirectory(string from, string to)
+    {
+        //Unlike files, .net can't move folders to a different drive. On Linux and Mac the path does not tell us
+        //if it's a different drive, so there we have to try.
+        if (Path.GetPathRoot(Path.GetFullPath(from)).Equals(Path.GetPathRoot(Path.GetFullPath(to)), StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                Directory.Move(from, to);
+                return;
+            }
+            catch (IOException) when (!CurrentApp.IsWindows && Directory.Exists(from) && !Directory.Exists(to)) { }
+        }
+
+        try { CopyDirectory(from, to); }
+        catch
+        {
+            //Don't leave half a copy behind
+            if (Directory.Exists(to))
+                Directory.Delete(to, true);
+            throw;
+        }
+
+        Directory.Delete(from, true);
+    }
+
+    private static void CopyDirectory(string from, string to)
+    {
+        Directory.CreateDirectory(to);
+
+        foreach (var file in Directory.GetFiles(from))
+            File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
+        foreach (var folder in Directory.GetDirectories(from))
+            CopyDirectory(folder, Path.Combine(to, Path.GetFileName(folder)));
+    }
+
+    public void DeleteEmptyDirectory(string path)
+    {
+        if (Directory.Exists(path) && Directory.GetFileSystemEntries(path).Length == 0)
+            Directory.Delete(path);
+    }
 
     public void DeleteFile(string path) => File.Delete(path);
 

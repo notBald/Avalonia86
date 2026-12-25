@@ -16,6 +16,7 @@ using System.IO;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using static Avalonia86.Tools.JenkinsBase;
 using static Avalonia86.Views.dlgUpdaterModel;
 using IOPath = System.IO.Path;
@@ -78,19 +79,22 @@ public partial class dlgUpdater : BaseWindow
         _m.RaisePropertyChanged(nameof(dlgUpdaterModel.HasCLError));
     }
 
-    private void btnUpdatel_Click(object sender, RoutedEventArgs e)
+    private async void btnUpdatel_Click(object sender, RoutedEventArgs e)
     {
+        if (!await ConfirmIfRunning() || _m.HasUpdated)
+            return;
+
         _m.TabIndex = dlgUpdaterModel.TAB_UPDATE;
         _m.HasUpdated = true;
         _m.RaisePropertyChanged(nameof(dlgUpdaterModel.CanPickBuild));
         var dj = new Download86Manager.DownloadJob(_m.SelectedArtifact, _dm.SelectedBuild.Value)
         {
-            Move86BoxToArchive = !string.IsNullOrWhiteSpace(_m.ArchiveName),
+            Move86BoxToArchive = _m.WillArchive,
             DownloadExtras = _m.DownloadROMs,
             DownloadROMs = _m.DL_ROMS,
             DownloadAssets = _m.DownloadAssets,
             DownloadUsrSet = _m.DL_ROMs_USER_SET,
-            ArchiveName = _m.ArchiveName,
+            ArchiveName = _m.ArchiveName?.Trim(),
             ArchivePath = _m.ArchivePath,
             PreserveROMs = _m.PreserveROMs,
             ArchiveVersion = _m.ArchiveVersion,
@@ -108,6 +112,36 @@ public partial class dlgUpdater : BaseWindow
         dj.ErrorLog += ErrorToUpdateLog;
         _dm.Update86Box(dj);
         _m.RaisePropertyChanged(nameof(dlgUpdaterModel.HasUpdated));
+    }
+
+    /// <summary>
+    /// Warns the user if 86Box is running, unless it's safe to update anyway.
+    /// </summary>
+    /// <returns>False if the update should not be done</returns>
+    /// <remarks>
+    /// Windows won't let us overwrite or delete a program that's running, but it can be moved. That's what archiving does, as
+    /// long as the archive is on the same drive. (Moving something to a different drive is really a copy followed by a delete.)
+    /// </remarks>
+    private async Task<bool> ConfirmIfRunning()
+    {
+        if (!_m.Has86BoxExe || CurrentApp.IsWindows && _m.WillArchive && _m.IsArchiveOnSameDrive)
+            return true;
+
+        if (!RunningBox.IsRunning(_m.CurrentExe.VMExe, AppSettings.Settings.Machines.Items))
+            return true;
+
+        string message = L.T("Msg.BoxIsRunning");
+        if (CurrentApp.IsWindows)
+            message += "\n\n" + L.T(_m.WillArchive ? "Msg.BoxIsRunningOtherDrive" : "Msg.BoxIsRunningArchive");
+        message += "\n\n" + L.T("Msg.ContinueAnyway");
+
+        var result = await new DialogBoxBuilder(this)
+            .WithMessage(message)
+            .WithIcon(DialogIcon.Warning)
+            .WithButtons(DialogButtons.YesNo)
+            .ShowDialog();
+
+        return result == DialogResult.Yes;
     }
 
     private void btnPickBuild_Click(object sender, RoutedEventArgs e)
@@ -184,7 +218,10 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
     private IDtoNAME _sel_os, _sel_arch;
     private Artifact _sel_art;
     bool _pref_ndr, _upt_roms, _save_roms, _dl_roms;
-    string _archive_path;
+    string _archive_path, _archive_name;
+
+    //Names of the executables in the settings. There's no point in having two with the same name.
+    private readonly HashSet<string> _used_names = new(StringComparer.OrdinalIgnoreCase);
 
     private readonly Download86Manager _dm;
     private int _tab_idx;
@@ -341,7 +378,7 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
     public bool DownloadROMs { get => _dl_roms; set { _dl_roms = value; DL_ROMs_USER_SET = true; } }
     public bool DownloadAssets { get; set; }
 
-    public bool CanArchive { get => !string.IsNullOrWhiteSpace(_archive_path); }
+    public bool CanArchive { get => Has86BoxExe && !string.IsNullOrWhiteSpace(_archive_path); }
 
     public List<IDtoNAME> Architectures { get; private set; }
     public List<IDtoNAME> OSs { get; private set; }
@@ -462,11 +499,73 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
                 this.RaiseAndSetIfChanged(ref _archive_path, value);
                 this.RaisePropertyChanged(nameof(CanArchive));
                 this.RaisePropertyChanged(nameof(HasChanges));
+                CheckArchiveName();
             }
         }
     }
 
-    public string ArchiveName { get; set; }
+    public string ArchiveName
+    {
+        get => _archive_name;
+        set
+        {
+            if (value != _archive_name)
+            {
+                this.RaiseAndSetIfChanged(ref _archive_name, value);
+                CheckArchiveName();
+            }
+        }
+    }
+
+    /// <summary>
+    /// If the current build will be archived when updating. It's not when the name is blank, or already in use. The latter
+    /// is usually because this build has been archived before, so there's no need to do it again.
+    /// </summary>
+    public bool WillArchive { get; private set; }
+
+    /// <summary>
+    /// Tells the user if the build will be archived, and what to do if that's not what the user wants.
+    /// </summary>
+    public string ArchiveNote { get; private set; }
+
+    /// <summary>
+    /// The archive has something by this name, or the name is unusable.
+    /// </summary>
+    public bool HasArchiveNameProblem { get; private set; }
+
+    /// <summary>
+    /// Only to be used on Windows, as you can't tell from the path on other platforms.
+    /// </summary>
+    internal bool IsArchiveOnSameDrive
+    {
+        get
+        {
+            try
+            {
+                return string.Equals(IOPath.GetPathRoot(IOPath.GetFullPath(ArchivePath)), IOPath.GetPathRoot(IOPath.GetFullPath(CurrentExe.VMExe)),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception) { return false; } //Invalid path
+        }
+    }
+
+    private void CheckArchiveName()
+    {
+        var folder = Download86Manager.GetArchiveFolder(ArchivePath, ArchiveName);
+
+        bool is_blank = string.IsNullOrWhiteSpace(ArchiveName);
+        bool in_use = folder != null && (Directory.Exists(folder) || File.Exists(folder) || _used_names.Contains(ArchiveName.Trim()));
+        bool is_invalid = CanArchive && !is_blank && folder == null;
+
+        WillArchive = Has86BoxExe && folder != null && !in_use;
+        HasArchiveNameProblem = in_use || is_invalid;
+        ArchiveNote = L.T(in_use ? "Upd.ArchiveNameInUse" : is_invalid ? "Upd.ArchiveNameInvalid" : "Upd.ArchiveNote");
+
+        this.RaisePropertyChanged(nameof(WillArchive));
+        this.RaisePropertyChanged(nameof(HasArchiveNameProblem));
+        this.RaisePropertyChanged(nameof(ArchiveNote));
+    }
+
     public string ArchiveVersion { get; set; }
     public string ArchiveComment { get; set; }
 
@@ -669,6 +768,14 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
                 if (!string.IsNullOrWhiteSpace(info.Arch))
                     CurrentExe.Arch = info.Arch;
                 CurrentExe.VMExe = exe;
+
+                foreach (var row in s.ListExecutables())
+                {
+                    //Ignores entries for executables that have been deleted, and for the one we're about to archive.
+                    if (row["Name"] is string used_name && row["VMExe"] is string used_exe && File.Exists(used_exe)
+                        && !string.Equals(used_exe, exe, CurrentApp.IsWindows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                        _used_names.Add(used_name.Trim());
+                }
 
                 ArchiveName = $"86Box {CurrentExe.Version} - build {CurrentExe.Build}";
                 ArchiveVersion = CurrentExe.Version;
