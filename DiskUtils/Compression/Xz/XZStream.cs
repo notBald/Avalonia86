@@ -5,17 +5,6 @@ namespace SharpCompress.Compressors.Xz;
 
 public sealed class XZStream : XZReadOnlyStream
 {
-    public static bool IsXZStream(Stream stream)
-    {
-        try
-        {
-            return null != XZHeader.FromStream(stream);
-        }
-        catch (Exception)
-        {
-            return false;
-        }
-    }
 
     private void AssertBlockCheckTypeIsSupported()
     {
@@ -75,7 +64,7 @@ public sealed class XZStream : XZReadOnlyStream
         HeaderIsRead = true;
     }
 
-    private void ReadIndex() => Index = XZIndex.FromStream(BaseStream, true);
+    private void ReadIndex() => Index = XZIndex.FromStream(BaseStream);
 
     // TODO veryfy Index
     private void ReadFooter() => Footer = XZFooter.FromStream(BaseStream);

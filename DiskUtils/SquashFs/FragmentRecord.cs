@@ -20,34 +20,28 @@
 // DEALINGS IN THE SOFTWARE.
 //
 
-using DiscUtils.Streams;
-
 namespace DiscUtils.SquashFs
 {
-    internal class FragmentRecord : IByteArraySerializable
+    internal readonly struct FragmentRecord
     {
         public const int RecordSize = 16;
-        public int CompressedSize;
 
-        public long StartBlock;
+        public readonly long StartBlock;
+        public readonly int CompressedSize;
 
-        public int Size
+        private FragmentRecord(long startBlock, int compressedSize)
         {
-            get { return RecordSize; }
+            StartBlock = startBlock;
+            CompressedSize = compressedSize;
         }
 
-        public int ReadFrom(byte[] buffer, int offset)
+        public static FragmentRecord Read(MetablockReader reader)
         {
-            StartBlock = EndianUtilities.ToInt64LittleEndian(buffer, offset + 0);
-            CompressedSize = EndianUtilities.ToInt32LittleEndian(buffer, offset + 8);
-            return RecordSize;
-        }
+            long startBlock = reader.ReadLong();
+            int compressedSize = (int)reader.ReadUInt();
+            // The last 4 bytes aren't used
 
-        public void WriteTo(byte[] buffer, int offset)
-        {
-            EndianUtilities.WriteBytesLittleEndian(StartBlock, buffer, offset + 0);
-            EndianUtilities.WriteBytesLittleEndian(CompressedSize, buffer, offset + 8);
-            EndianUtilities.WriteBytesLittleEndian(0, buffer, offset + 12);
+            return new FragmentRecord(startBlock, compressedSize);
         }
     }
 }

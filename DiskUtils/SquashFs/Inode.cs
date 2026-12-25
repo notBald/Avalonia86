@@ -20,93 +20,41 @@
 // DEALINGS IN THE SOFTWARE.
 //
 
-using System;
-using System.IO;
-using DiscUtils.Streams;
-
 namespace DiscUtils.SquashFs
 {
-    internal abstract class Inode : IByteArraySerializable
+    /// <summary>
+    /// Information about a file or directory. The other types aren't needed for getting at the files,
+    /// and symlinks are handled by SquashFileSystemReader.
+    /// </summary>
+    /// <remarks>
+    /// The "extended" types have wider fields, along with fields needed for extended attributes and such.
+    /// They're used when the basic types won't do, so they can show up anywhere, including the root.
+    /// </remarks>
+    internal abstract class Inode
     {
-        public ushort GidKey;
-        public uint InodeNumber;
-        public ushort Mode;
-        public DateTime ModificationTime;
-        public int NumLinks;
-        public InodeType Type;
-        public ushort UidKey;
+        /// <summary>
+        /// Size of the fields all types have in common: Type (2 bytes), permissions (2), user (2), group (2),
+        /// modification time (4) and inode number (4)
+        /// </summary>
+        public const int HeaderSize = 16;
 
-        public virtual long FileSize
+        public long FileSize { get; protected set; }
+
+        public static Inode Read(MetablockReader reader, SuperBlock superBlock)
         {
-            get { return 0; }
-            set { throw new NotImplementedException(); }
-        }
+            InodeType type = (InodeType)reader.ReadUShort();
+            reader.Skip(HeaderSize - 2);
 
-        public abstract int Size { get; }
-
-        public virtual int ReadFrom(byte[] buffer, int offset)
-        {
-            Type = (InodeType)EndianUtilities.ToUInt16LittleEndian(buffer, offset + 0);
-            Mode = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 2);
-            UidKey = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 4);
-            GidKey = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 6);
-            ModificationTime = ((long) EndianUtilities.ToUInt32LittleEndian(buffer, offset + 8)).FromUnixTimeSeconds().DateTime;
-            InodeNumber = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 12);
-            return 16;
-        }
-
-        public virtual void WriteTo(byte[] buffer, int offset)
-        {
-            EndianUtilities.WriteBytesLittleEndian((ushort)Type, buffer, offset + 0);
-            EndianUtilities.WriteBytesLittleEndian(Mode, buffer, offset + 2);
-            EndianUtilities.WriteBytesLittleEndian(UidKey, buffer, offset + 4);
-            EndianUtilities.WriteBytesLittleEndian(GidKey, buffer, offset + 6);
-            EndianUtilities.WriteBytesLittleEndian(Convert.ToUInt32((new DateTimeOffset(ModificationTime)).ToUnixTimeSeconds()), buffer, offset + 8);
-            EndianUtilities.WriteBytesLittleEndian(InodeNumber, buffer, offset + 12);
-        }
-
-        public static Inode Read(MetablockReader inodeReader)
-        {
-            byte[] typeData = new byte[2];
-            if (inodeReader.Read(typeData, 0, 2) != 2)
-            {
-                throw new IOException("Unable to read Inode type");
-            }
-
-            InodeType type = (InodeType)EndianUtilities.ToUInt16LittleEndian(typeData, 0);
-            Inode inode = InstantiateType(type);
-
-            byte[] inodeData = new byte[inode.Size];
-            inodeData[0] = typeData[0];
-            inodeData[1] = typeData[1];
-
-            if (inodeReader.Read(inodeData, 2, inode.Size - 2) != inode.Size - 2)
-            {
-                throw new IOException("Unable to read whole Inode");
-            }
-
-            inode.ReadFrom(inodeData, 0);
-
-            return inode;
-        }
-
-        private static Inode InstantiateType(InodeType type)
-        {
             switch (type)
             {
                 case InodeType.Directory:
-                    return new DirectoryInode();
                 case InodeType.ExtendedDirectory:
-                    return new ExtendedDirectoryInode();
+                    return new DirectoryInode(reader, type == InodeType.ExtendedDirectory);
                 case InodeType.File:
-                    return new RegularInode();
-                case InodeType.Symlink:
-                    return new SymlinkInode();
-                case InodeType.CharacterDevice:
-                case InodeType.BlockDevice:
-                    return new DeviceInode();
+                case InodeType.ExtendedFile:
+                    return new RegularInode(reader, type == InodeType.ExtendedFile, superBlock);
                 default:
-                    throw new NotImplementedException("Inode type not implemented: " + type);
+                    throw new IOException("Invalid SquashFS filesystem - unexpected inode type: " + type);
             }
         }
     }

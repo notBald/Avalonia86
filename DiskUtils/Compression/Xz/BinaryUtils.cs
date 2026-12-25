@@ -26,28 +26,4 @@ public static class BinaryUtils
 
     internal static uint ReadLittleEndianUInt32(this Stream stream) =>
         unchecked((uint)ReadLittleEndianInt32(stream));
-
-    internal static byte[] ToBigEndianBytes(this uint uint32)
-    {
-        var result = BitConverter.GetBytes(uint32);
-
-        if (BitConverter.IsLittleEndian)
-        {
-            Array.Reverse(result);
-        }
-
-        return result;
-    }
-
-    public static byte[] ToLittleEndianBytes(this uint uint32)
-    {
-        var result = BitConverter.GetBytes(uint32);
-
-        if (!BitConverter.IsLittleEndian)
-        {
-            Array.Reverse(result);
-        }
-
-        return result;
-    }
 }

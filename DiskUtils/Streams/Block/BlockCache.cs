@@ -20,116 +20,57 @@
 // DEALINGS IN THE SOFTWARE.
 //
 
-using System.Collections.Generic;
-using System.Diagnostics.CodeAnalysis;
-
-#pragma warning disable CS8600
-#pragma warning disable CS8602
-#pragma warning disable CS8603
-#pragma warning disable CS8604
 namespace DiscUtils.Streams
 {
+    /// <summary>
+    /// Keeps the most recently used blocks in memory.
+    /// </summary>
     public class BlockCache<T>
         where T : Block, new()
     {
-        private readonly Dictionary<long, T> _blocks;
-        private int _blocksCreated;
+        private readonly Dictionary<long, T> _blocks = new();
+        private readonly LinkedList<T> _lru = new();
         private readonly int _blockSize;
-
-        private readonly List<T> _freeBlocks;
-        private readonly LinkedList<T> _lru;
         private readonly int _totalBlocks;
 
         public BlockCache(int blockSize, int blockCount)
         {
             _blockSize = blockSize;
             _totalBlocks = blockCount;
-
-            _blocks = new Dictionary<long, T>();
-            _lru = new LinkedList<T>();
-            _freeBlocks = new List<T>(_totalBlocks);
-
-            FreeBlockCount = _totalBlocks;
         }
 
-        public int FreeBlockCount { get; private set; }
-
-        public bool ContainsBlock(long position)
+        /// <summary>
+        /// Gets the block for a position.
+        /// </summary>
+        /// <returns>
+        /// If the block isn't in the cache, Available will be -1. It's then up to the caller to fill it with data.
+        /// </returns>
+        public T GetBlock(long position)
         {
-            return _blocks.ContainsKey(position);
-        }
-
-        public bool TryGetBlock(long position, out T? block)
-        {
-            if (_blocks.TryGetValue(position, out block))
+            if (_blocks.TryGetValue(position, out T? block))
             {
                 _lru.Remove(block);
                 _lru.AddFirst(block);
-                return true;
+                return block;
             }
 
-            return false;
-        }
-
-        public T GetBlock(long position)
-        {
-            T? result;
-
-            if (TryGetBlock(position, out result))
+            if (_blocks.Count < _totalBlocks)
             {
-                return result;
-            }
-
-            result = GetFreeBlock();
-            result.Position = position;
-            result.Available = -1;
-            StoreBlock(result);
-
-            return result;
-        }
-
-        public void ReleaseBlock(long position)
-        {
-            T block;
-            if (_blocks.TryGetValue(position, out block))
-            {
-                _blocks.Remove(position);
-                _lru.Remove(block);
-                _freeBlocks.Add(block);
-                FreeBlockCount++;
-            }
-        }
-
-        private void StoreBlock(T block)
-        {
-            _blocks[block.Position] = block;
-            _lru.AddFirst(block);
-        }
-
-        private T GetFreeBlock()
-        {
-            T block;
-
-            if (_freeBlocks.Count > 0)
-            {
-                int idx = _freeBlocks.Count - 1;
-                block = _freeBlocks[idx];
-                _freeBlocks.RemoveAt(idx);
-                FreeBlockCount--;
-            }
-            else if (_blocksCreated < _totalBlocks)
-            {
-                block = new T();
-                block.Data = new byte[_blockSize];
-                _blocksCreated++;
-                FreeBlockCount--;
+                block = new T { Data = new byte[_blockSize] };
             }
             else
             {
-                block = _lru.Last.Value;
+                // Reuses the oldest block
+                block = _lru.Last!.Value;
                 _lru.RemoveLast();
                 _blocks.Remove(block.Position);
             }
+
+            block.Position = position;
+            block.Available = -1;
+
+            _blocks[position] = block;
+            _lru.AddFirst(block);
 
             return block;
         }

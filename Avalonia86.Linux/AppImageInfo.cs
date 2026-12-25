@@ -41,8 +41,8 @@ public class AppImageInfo
                 while (index < span.Length && char.IsDigit(span[index]))
                     index++;
 
-                if (dotCount < MAX_NUM && (start == 0 || span[start - 1] == '.'))
-                    result[dotCount] = int.Parse(span.Slice(start, index - start));
+                if (dotCount < MAX_NUM && (start == 0 || span[start - 1] == '.') && int.TryParse(span.Slice(start, index - start), out int num))
+                    result[dotCount] = num;
             }
             else if (span[index] == '.')
             {
@@ -61,7 +61,8 @@ public class AppImageInfo
                     while (index < span.Length && char.IsDigit(span[index]))
                         index++;
 
-                    result[MAX_NUM] = int.Parse(span.Slice(start, index - start));
+                    if (int.TryParse(span.Slice(start, index - start), out int build))
+                        result[MAX_NUM] = build;
                 }
                 break;
             }

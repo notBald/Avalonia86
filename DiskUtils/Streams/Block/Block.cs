@@ -26,13 +26,8 @@ namespace DiscUtils.Streams
     {
         public int Available { get; set; }
 
-        public byte[]? Data { get; set; }
+        public byte[] Data { get; set; } = Array.Empty<byte>();
 
         public long Position { get; set; }
-
-        public bool Equals(Block other)
-        {
-            return Position == other.Position;
-        }
     }
 }

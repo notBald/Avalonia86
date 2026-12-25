@@ -13,7 +13,6 @@ internal class OutWindow
     private int _streamPos;
     private int _pendingLen;
     private int _pendingDist;
-    private Stream _stream;
 
     public long _total;
     public long _limit;
@@ -38,53 +37,6 @@ internal class OutWindow
 
     public void Reset() => Create(_windowSize);
 
-    public void Init(Stream stream)
-    {
-        ReleaseStream();
-        _stream = stream;
-    }
-
-    public void Train(Stream stream)
-    {
-        var len = stream.Length;
-        var size = (len < _windowSize) ? (int)len : _windowSize;
-        stream.Position = len - size;
-        _total = 0;
-        _limit = size;
-        _pos = _windowSize - size;
-        CopyStream(stream, size);
-        if (_pos == _windowSize)
-        {
-            _pos = 0;
-        }
-        _streamPos = _pos;
-    }
-
-    public void ReleaseStream()
-    {
-        Flush();
-        _stream = null;
-    }
-
-    public void Flush()
-    {
-        if (_stream is null)
-        {
-            return;
-        }
-        var size = _pos - _streamPos;
-        if (size == 0)
-        {
-            return;
-        }
-        _stream.Write(_buffer, _streamPos, size);
-        if (_pos >= _windowSize)
-        {
-            _pos = 0;
-        }
-        _streamPos = _pos;
-    }
-
     public void CopyBlock(int distance, int len)
     {
         var size = len;
@@ -101,10 +53,6 @@ internal class OutWindow
             }
             _buffer[_pos++] = _buffer[pos++];
             _total++;
-            if (_pos >= _windowSize)
-            {
-                Flush();
-            }
         }
         _pendingLen = size;
         _pendingDist = distance;
@@ -114,10 +62,6 @@ internal class OutWindow
     {
         _buffer[_pos++] = b;
         _total++;
-        if (_pos >= _windowSize)
-        {
-            Flush();
-        }
     }
 
     public byte GetByte(int distance)
@@ -152,10 +96,6 @@ internal class OutWindow
             size -= numReadBytes;
             _pos += numReadBytes;
             _total += numReadBytes;
-            if (_pos >= _windowSize)
-            {
-                Flush();
-            }
         }
         return len - size;
     }

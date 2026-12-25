@@ -20,88 +20,60 @@
 // DEALINGS IN THE SOFTWARE.
 //
 
-using System;
 using DiscUtils.Streams;
 
 namespace DiscUtils.SquashFs
 {
-    internal class SuperBlock : IByteArraySerializable
+    internal sealed class SuperBlock
     {
         public const uint SquashFsMagic = 0x73717368;
-        public uint BlockSize;
-        public ushort BlockSizeLog2;
-        public long BytesUsed;
-        public ushort Compression;
-        public DateTime CreationTime;
-        public long DirectoryTableStart;
-        public long ExtendedAttrsTableStart;
-        public ushort Flags;
-        public uint FragmentsCount;
-        public long FragmentTableStart;
-        public uint InodesCount;
-        public long InodeTableStart;
-        public long LookupTableStart;
+        public const int Size = 96;
 
-        public uint Magic;
-        public ushort MajorVersion;
-        public ushort MinorVersion;
-        public MetadataRef RootInode;
-        public ushort UidGidCount;
-        public long UidGidTableStart;
+        public readonly uint Magic;
+        public readonly uint BlockSize;
+        public readonly uint FragmentsCount;
+        public readonly ushort Compression;
+        public readonly ushort BlockSizeLog2;
+        public readonly ushort MajorVersion;
+        public readonly ushort MinorVersion;
+        public readonly MetadataRef RootInode;
+        public readonly long InodeTableStart;
+        public readonly long DirectoryTableStart;
+        public readonly long FragmentTableStart;
 
-        public int Size
+        public SuperBlock(byte[] buffer)
         {
-            get { return 96; }
+            Magic = EndianUtilities.ToUInt32LittleEndian(buffer, 0);
+            // 4: Number of inodes (4 bytes)
+            // 8: Creation time (4 bytes)
+            BlockSize = EndianUtilities.ToUInt32LittleEndian(buffer, 12);
+            FragmentsCount = EndianUtilities.ToUInt32LittleEndian(buffer, 16);
+            Compression = EndianUtilities.ToUInt16LittleEndian(buffer, 20);
+            BlockSizeLog2 = EndianUtilities.ToUInt16LittleEndian(buffer, 22);
+            // 24: Flags (2 bytes)
+            // 26: Number of user and group ids (2 bytes)
+            MajorVersion = EndianUtilities.ToUInt16LittleEndian(buffer, 28);
+            MinorVersion = EndianUtilities.ToUInt16LittleEndian(buffer, 30);
+            RootInode = new MetadataRef(EndianUtilities.ToInt64LittleEndian(buffer, 32));
+            // 40: Size of the file system (8 bytes)
+            // 48: Start of the user and group id table (8 bytes)
+            // 56: Start of the extended attributes table (8 bytes)
+            InodeTableStart = EndianUtilities.ToInt64LittleEndian(buffer, 64);
+            DirectoryTableStart = EndianUtilities.ToInt64LittleEndian(buffer, 72);
+            FragmentTableStart = EndianUtilities.ToInt64LittleEndian(buffer, 80);
+            // 88: Start of the export table (8 bytes)
         }
 
-        public int ReadFrom(byte[] buffer, int offset)
+        /// <summary>
+        /// Whether this looks like a real superblock, and not just bytes that happen to equal the magic number.
+        /// </summary>
+        public bool IsValid
         {
-            Magic = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 0);
-            if (Magic != SquashFsMagic) return Size;
-
-            InodesCount = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 4);
-            CreationTime = ((long) EndianUtilities.ToUInt32LittleEndian(buffer, offset + 8)).FromUnixTimeSeconds().DateTime;
-            BlockSize = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 12);
-            FragmentsCount = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 16);
-            Compression = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 20);
-            BlockSizeLog2 = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 22);
-            Flags = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 24);
-            UidGidCount = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 26);
-            MajorVersion = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 28);
-            MinorVersion = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 30);
-            RootInode = new MetadataRef(EndianUtilities.ToInt64LittleEndian(buffer, offset + 32));
-            BytesUsed = EndianUtilities.ToInt64LittleEndian(buffer, offset + 40);
-            UidGidTableStart = EndianUtilities.ToInt64LittleEndian(buffer, offset + 48);
-            ExtendedAttrsTableStart = EndianUtilities.ToInt64LittleEndian(buffer, offset + 56);
-            InodeTableStart = EndianUtilities.ToInt64LittleEndian(buffer, offset + 64);
-            DirectoryTableStart = EndianUtilities.ToInt64LittleEndian(buffer, offset + 72);
-            FragmentTableStart = EndianUtilities.ToInt64LittleEndian(buffer, offset + 80);
-            LookupTableStart = EndianUtilities.ToInt64LittleEndian(buffer, offset + 88);
-
-            return Size;
-        }
-
-        public void WriteTo(byte[] buffer, int offset)
-        {
-            EndianUtilities.WriteBytesLittleEndian(Magic, buffer, offset + 0);
-            EndianUtilities.WriteBytesLittleEndian(InodesCount, buffer, offset + 4);
-            EndianUtilities.WriteBytesLittleEndian(Convert.ToUInt32((new DateTimeOffset(CreationTime)).ToUnixTimeSeconds()), buffer, offset + 8);
-            EndianUtilities.WriteBytesLittleEndian(BlockSize, buffer, offset + 12);
-            EndianUtilities.WriteBytesLittleEndian(FragmentsCount, buffer, offset + 16);
-            EndianUtilities.WriteBytesLittleEndian(Compression, buffer, offset + 20);
-            EndianUtilities.WriteBytesLittleEndian(BlockSizeLog2, buffer, offset + 22);
-            EndianUtilities.WriteBytesLittleEndian(Flags, buffer, offset + 24);
-            EndianUtilities.WriteBytesLittleEndian(UidGidCount, buffer, offset + 26);
-            EndianUtilities.WriteBytesLittleEndian(MajorVersion, buffer, offset + 28);
-            EndianUtilities.WriteBytesLittleEndian(MinorVersion, buffer, offset + 30);
-            EndianUtilities.WriteBytesLittleEndian(RootInode.Value, buffer, offset + 32);
-            EndianUtilities.WriteBytesLittleEndian(BytesUsed, buffer, offset + 40);
-            EndianUtilities.WriteBytesLittleEndian(UidGidTableStart, buffer, offset + 48);
-            EndianUtilities.WriteBytesLittleEndian(ExtendedAttrsTableStart, buffer, offset + 56);
-            EndianUtilities.WriteBytesLittleEndian(InodeTableStart, buffer, offset + 64);
-            EndianUtilities.WriteBytesLittleEndian(DirectoryTableStart, buffer, offset + 72);
-            EndianUtilities.WriteBytesLittleEndian(FragmentTableStart, buffer, offset + 80);
-            EndianUtilities.WriteBytesLittleEndian(LookupTableStart, buffer, offset + 88);
+            get
+            {
+                return Magic == SquashFsMagic && MajorVersion == 4 && Compression >= 1 && Compression <= 6
+                    && BlockSizeLog2 >= 12 && BlockSizeLog2 <= 20 && BlockSize == 1u << BlockSizeLog2;
+            }
         }
     }
 }

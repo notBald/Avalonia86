@@ -20,81 +20,36 @@
 // DEALINGS IN THE SOFTWARE.
 //
 
-using System;
-using System.IO;
-using DiscUtils.Internal;
-using DiscUtils.Vfs;
-
 namespace DiscUtils.SquashFs
 {
-    internal class DirectoryEntry : VfsDirEntry
+    internal sealed class DirectoryEntry
     {
-        private readonly DirectoryHeader _header;
-        private readonly DirectoryRecord _record;
+        private readonly InodeType _type;
 
-        public DirectoryEntry(DirectoryHeader header, DirectoryRecord record)
+        public DirectoryEntry(string name, InodeType type, MetadataRef inodeReference)
         {
-            _header = header;
-            _record = record;
+            Name = name;
+            _type = type;
+            InodeReference = inodeReference;
         }
 
-        public override DateTime CreationTimeUtc
+        public string Name { get; }
+
+        public MetadataRef InodeReference { get; }
+
+        public bool IsDirectory
         {
-            get { throw new NotSupportedException(); }
+            get { return _type == InodeType.Directory || _type == InodeType.ExtendedDirectory; }
         }
 
-        public override FileAttributes FileAttributes
+        public bool IsFile
         {
-            get
-            {
-                UnixFileType fileType = VfsSquashFileSystemReader.FileTypeFromInodeType(_record.Type);
-                return Utilities.FileAttributesFromUnixFileType(fileType);
-            }
+            get { return _type == InodeType.File || _type == InodeType.ExtendedFile; }
         }
 
-        public override string FileName
+        public bool IsSymlink
         {
-            get { return _record.Name; }
-        }
-
-        public override bool HasVfsFileAttributes
-        {
-            get { return true; }
-        }
-
-        public override bool HasVfsTimeInfo
-        {
-            get { return false; }
-        }
-
-        public MetadataRef InodeReference
-        {
-            get { return new MetadataRef(_header.StartBlock, _record.Offset); }
-        }
-
-        public override bool IsDirectory
-        {
-            get { return _record.Type == InodeType.Directory || _record.Type == InodeType.ExtendedDirectory; }
-        }
-
-        public override bool IsSymlink
-        {
-            get { return _record.Type == InodeType.Symlink || _record.Type == InodeType.ExtendedSymlink; }
-        }
-
-        public override DateTime LastAccessTimeUtc
-        {
-            get { throw new NotSupportedException(); }
-        }
-
-        public override DateTime LastWriteTimeUtc
-        {
-            get { throw new NotSupportedException(); }
-        }
-
-        public override long UniqueCacheId
-        {
-            get { return _header.InodeNumber + _record.InodeNumber; }
+            get { return _type == InodeType.Symlink || _type == InodeType.ExtendedSymlink; }
         }
     }
 }

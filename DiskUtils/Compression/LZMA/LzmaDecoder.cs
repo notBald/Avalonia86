@@ -7,7 +7,7 @@ using SharpCompress.Compressors.LZMA.RangeCoder;
 
 namespace SharpCompress.Compressors.LZMA;
 
-public class Decoder : ICoder, ISetDecoderProperties // ,System.IO.Stream
+internal class Decoder
 {
     private class LenDecoder
     {
@@ -153,8 +153,6 @@ public class Decoder : ICoder, ISetDecoderProperties // ,System.IO.Stream
         ) => _coders[GetState(pos, prevByte)].DecodeWithMatchByte(rangeDecoder, matchByte);
     }
 
-    private OutWindow _outWindow;
-
     private readonly BitDecoder[] _isMatchDecoders = new BitDecoder[
         Base.K_NUM_STATES << Base.K_NUM_POS_STATES_BITS_MAX
     ];
@@ -197,17 +195,6 @@ public class Decoder : ICoder, ISetDecoderProperties // ,System.IO.Stream
         {
             _posSlotDecoder[i] = new BitTreeDecoder(Base.K_NUM_POS_SLOT_BITS);
         }
-    }
-
-    private void CreateDictionary()
-    {
-        if (_dictionarySize < 0)
-        {
-            throw new InvalidParamException();
-        }
-        _outWindow = new OutWindow();
-        var blockSize = Math.Max(_dictionarySize, (1 << 12));
-        _outWindow.Create(blockSize);
     }
 
     private void SetLiteralProperties(int lp, int lc)
@@ -273,39 +260,6 @@ public class Decoder : ICoder, ISetDecoderProperties // ,System.IO.Stream
         _rep1 = 0;
         _rep2 = 0;
         _rep3 = 0;
-    }
-
-    public void Code(
-        Stream inStream,
-        Stream outStream,
-        long inSize,
-        long outSize,
-        ICodeProgress progress
-    )
-    {
-        if (_outWindow is null)
-        {
-            CreateDictionary();
-        }
-        _outWindow.Init(outStream);
-        if (outSize > 0)
-        {
-            _outWindow.SetLimit(outSize);
-        }
-        else
-        {
-            _outWindow.SetLimit(long.MaxValue - _outWindow._total);
-        }
-
-        var rangeDecoder = new RangeCoder.Decoder();
-        rangeDecoder.Init(inStream);
-
-        Code(_dictionarySize, _outWindow, rangeDecoder);
-
-        _outWindow.ReleaseStream();
-        rangeDecoder.ReleaseStream();
-
-        _outWindow = null;
     }
 
     internal bool Code(int dictionarySize, OutWindow outWindow, RangeCoder.Decoder rangeDecoder)
@@ -464,38 +418,4 @@ public class Decoder : ICoder, ISetDecoderProperties // ,System.IO.Stream
             }
         }
     }
-
-    public void Train(Stream stream)
-    {
-        if (_outWindow is null)
-        {
-            CreateDictionary();
-        }
-        _outWindow.Train(stream);
-    }
-
-    /*
-    public override bool CanRead { get { return true; }}
-    public override bool CanWrite { get { return true; }}
-    public override bool CanSeek { get { return true; }}
-    public override long Length { get { return 0; }}
-    public override long Position
-    {
-        get { return 0;	}
-        set { }
-    }
-    public override void Flush() { }
-    public override int Read(byte[] buffer, int offset, int count)
-    {
-        return 0;
-    }
-    public override void Write(byte[] buffer, int offset, int count)
-    {
-    }
-    public override long Seek(long offset, System.IO.SeekOrigin origin)
-    {
-        return 0;
-    }
-    public override void SetLength(long value) {}
-    */
 }

@@ -47,7 +47,7 @@ public class ArmFilter : BlockFilter
     public override int Read(byte[] buffer, int offset, int count)
     {
         var bytesRead = BaseStream.Read(buffer, offset, count);
-        BranchExecFilter.ARMConverter(buffer, _ip);
+        BranchExecFilter.ARMConverter(buffer.AsSpan(offset, bytesRead), _ip);
         _ip += (uint)bytesRead;
         return bytesRead;
     }

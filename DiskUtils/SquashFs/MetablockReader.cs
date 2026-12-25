@@ -20,22 +20,27 @@
 // DEALINGS IN THE SOFTWARE.
 //
 
-using System;
+using System.Text;
 using DiscUtils.Streams;
 
 namespace DiscUtils.SquashFs
 {
+    /// <summary>
+    /// Reads metadata, which is stored as a series of compressed blocks.
+    /// </summary>
     internal sealed class MetablockReader
     {
-        private readonly Context _context;
+        private readonly Func<long, Metablock> _readMetaBlock;
+        private readonly long _start;
 
         private long _currentBlockStart;
         private int _currentOffset;
-        private readonly long _start;
 
-        public MetablockReader(Context context, long start)
+        /// <param name="readMetaBlock">Function that reads the block at the given position</param>
+        /// <param name="start">Position of the first block</param>
+        public MetablockReader(Func<long, Metablock> readMetaBlock, long start)
         {
-            _context = context;
+            _readMetaBlock = readMetaBlock;
             _start = start;
         }
 
@@ -46,145 +51,79 @@ namespace DiscUtils.SquashFs
 
         public void SetPosition(long blockStart, int blockOffset)
         {
-            if (blockOffset < 0 || blockOffset >= VfsSquashFileSystemReader.MetadataBufferSize)
+            if (blockOffset < 0 || blockOffset >= SquashFileSystemReader.MetadataBufferSize)
             {
-                throw new ArgumentOutOfRangeException(nameof(blockOffset), blockOffset,
-                    "Offset must be positive and less than block size");
+                throw new IOException("Invalid SquashFS filesystem - bad metadata offset");
             }
 
             _currentBlockStart = blockStart;
             _currentOffset = blockOffset;
         }
 
-        public long DistanceFrom(long blockStart, int blockOffset)
-        {
-            return (_currentBlockStart - blockStart) * VfsSquashFileSystemReader.MetadataBufferSize
-                   + (_currentOffset - blockOffset);
-        }
-
-#pragma warning disable CS8604
-#pragma warning disable CS8602
         public void Skip(int count)
         {
-            Metablock block = _context.ReadMetaBlock(_start + _currentBlockStart);
-
-            int totalSkipped = 0;
-            while (totalSkipped < count)
-            {
-                if (_currentOffset >= block.Available)
-                {
-                    int oldAvailable = block.Available;
-                    block = _context.ReadMetaBlock(block.NextBlockStart);
-                    _currentBlockStart = block.Position - _start;
-                    _currentOffset -= oldAvailable;
-                }
-
-                int toSkip = Math.Min(count - totalSkipped, block.Available - _currentOffset);
-                totalSkipped += toSkip;
-                _currentOffset += toSkip;
-            }
+            Read(null, count);
         }
 
-        public int Read(byte[] buffer, int offset, int count)
+        public ushort ReadUShort()
         {
-            Metablock block = _context.ReadMetaBlock(_start + _currentBlockStart);
+            return EndianUtilities.ToUInt16LittleEndian(ReadBytes(2), 0);
+        }
+
+        public uint ReadUInt()
+        {
+            return EndianUtilities.ToUInt32LittleEndian(ReadBytes(4), 0);
+        }
+
+        public long ReadLong()
+        {
+            return EndianUtilities.ToInt64LittleEndian(ReadBytes(8), 0);
+        }
+
+        public string ReadString(int length)
+        {
+            return Encoding.UTF8.GetString(ReadBytes(length));
+        }
+
+        private byte[] ReadBytes(int count)
+        {
+            byte[] buffer = new byte[count];
+            Read(buffer, count);
+            return buffer;
+        }
+
+        /// <param name="buffer">Where to put the data. Null for skipping past it.</param>
+        /// <param name="count">Number of bytes to read</param>
+        private void Read(byte[]? buffer, int count)
+        {
+            Metablock block = _readMetaBlock(_start + _currentBlockStart);
 
             int totalRead = 0;
             while (totalRead < count)
             {
                 if (_currentOffset >= block.Available)
                 {
-                    int oldAvailable = block.Available;
-                    block = _context.ReadMetaBlock(block.NextBlockStart);
+                    // Every block but the last is full, so running dry mid block means that something is wrong.
+                    if (block.Available < SquashFileSystemReader.MetadataBufferSize)
+                    {
+                        throw new EndOfStreamException("Unexpected end of SquashFS metadata");
+                    }
+
+                    _currentOffset -= block.Available;
+                    block = _readMetaBlock(block.NextBlockStart);
                     _currentBlockStart = block.Position - _start;
-                    _currentOffset -= oldAvailable;
+                    continue;
                 }
 
                 int toRead = Math.Min(count - totalRead, block.Available - _currentOffset);
-                Array.Copy(block.Data, _currentOffset, buffer, offset + totalRead, toRead);
+                if (buffer != null)
+                {
+                    Array.Copy(block.Data, _currentOffset, buffer, totalRead, toRead);
+                }
+
                 totalRead += toRead;
                 _currentOffset += toRead;
             }
-
-            return totalRead;
         }
-
-
-        public uint ReadUInt()
-        {
-            Metablock block = _context.ReadMetaBlock(_start + _currentBlockStart);
-
-            if (block.Available - _currentOffset < 4)
-            {
-                byte[] buffer = new byte[4];
-                Read(buffer, 0, 4);
-                return EndianUtilities.ToUInt32LittleEndian(buffer, 0);
-            }
-            uint result = EndianUtilities.ToUInt32LittleEndian(block.Data, _currentOffset);
-            _currentOffset += 4;
-            return result;
-        }
-
-        public int ReadInt()
-        {
-            Metablock block = _context.ReadMetaBlock(_start + _currentBlockStart);
-
-            if (block.Available - _currentOffset < 4)
-            {
-                byte[] buffer = new byte[4];
-                Read(buffer, 0, 4);
-                return EndianUtilities.ToInt32LittleEndian(buffer, 0);
-            }
-            int result = EndianUtilities.ToInt32LittleEndian(block.Data, _currentOffset);
-            _currentOffset += 4;
-            return result;
-        }
-
-        public ushort ReadUShort()
-        {
-            Metablock block = _context.ReadMetaBlock(_start + _currentBlockStart);
-
-            if (block.Available - _currentOffset < 2)
-            {
-                byte[] buffer = new byte[2];
-                Read(buffer, 0, 2);
-                return EndianUtilities.ToUInt16LittleEndian(buffer, 0);
-            }
-            ushort result = EndianUtilities.ToUInt16LittleEndian(block.Data, _currentOffset);
-            _currentOffset += 2;
-            return result;
-        }
-
-        public short ReadShort()
-        {
-            Metablock block = _context.ReadMetaBlock(_start + _currentBlockStart);
-
-            if (block.Available - _currentOffset < 2)
-            {
-                byte[] buffer = new byte[2];
-                Read(buffer, 0, 2);
-                return EndianUtilities.ToInt16LittleEndian(buffer, 0);
-            }
-            short result = EndianUtilities.ToInt16LittleEndian(block.Data, _currentOffset);
-            _currentOffset += 2;
-            return result;
-        }
-
-        public string ReadString(int len)
-        {
-            Metablock block = _context.ReadMetaBlock(_start + _currentBlockStart);
-
-            if (block.Available - _currentOffset < len)
-            {
-                byte[] buffer = new byte[len];
-                Read(buffer, 0, len);
-                return EndianUtilities.BytesToString(buffer, 0, len);
-            }
-            string result = EndianUtilities.BytesToString(block.Data, _currentOffset, len);
-            _currentOffset += len;
-            return result;
-        }
-#pragma warning restore CS8604
-#pragma warning restore CS8602
     }
 }

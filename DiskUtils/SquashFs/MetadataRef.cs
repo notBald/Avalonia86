@@ -22,28 +22,31 @@
 
 namespace DiscUtils.SquashFs
 {
-    internal struct MetadataRef
+    /// <summary>
+    /// Position of something in a metadata table
+    /// </summary>
+    internal readonly struct MetadataRef
     {
         public MetadataRef(long value)
         {
-            Value = value;
+            Block = (value >> 16) & 0xFFFFFFFFFFFF;
+            Offset = (int)(value & 0xFFFF);
         }
 
         public MetadataRef(long block, int offset)
         {
-            Value = (block << 16) | (uint)(offset & 0xFFFF);
+            Block = block;
+            Offset = offset;
         }
 
-        public long Block
-        {
-            get { return (Value >> 16) & 0xFFFFFFFFFFFF; }
-        }
+        /// <summary>
+        /// Position of the compressed block, relative to the start of the table
+        /// </summary>
+        public long Block { get; }
 
-        public int Offset
-        {
-            get { return (int)(Value & 0xFFFF); }
-        }
-
-        public long Value { get; }
+        /// <summary>
+        /// Offset into the uncompressed block
+        /// </summary>
+        public int Offset { get; }
     }
 }

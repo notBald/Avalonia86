@@ -20,64 +20,37 @@
 // DEALINGS IN THE SOFTWARE.
 //
 
-using System;
-using DiscUtils.Streams;
-
 namespace DiscUtils.SquashFs
 {
-    internal class DirectoryInode : Inode, IDirectoryInode
+    internal sealed class DirectoryInode : Inode
     {
-        private ushort _fileSize;
+        /// <summary>
+        /// Block with the first directory entry, relative to the start of the directory table
+        /// </summary>
+        public uint StartBlock { get; }
 
-        public override int Size
+        /// <summary>
+        /// Offset into the uncompressed block
+        /// </summary>
+        public ushort Offset { get; }
+
+        public DirectoryInode(MetablockReader reader, bool extended)
         {
-            get { return 32; }
-        }
-
-        public override long FileSize
-        {
-            get { return _fileSize; }
-
-            set
+            if (!extended)
             {
-                if (value > ushort.MaxValue)
-                {
-                    throw new ArgumentOutOfRangeException(nameof(value), value,
-                        "File size greater than " + ushort.MaxValue);
-                }
-
-                _fileSize = (ushort)value;
+                StartBlock = reader.ReadUInt();
+                reader.Skip(4); // Number of links
+                FileSize = reader.ReadUShort();
+                Offset = reader.ReadUShort();
             }
-        }
-
-        public uint StartBlock { get; set; }
-
-        public uint ParentInode { get; set; }
-
-        public ushort Offset { get; set; }
-
-        public override int ReadFrom(byte[] buffer, int offset)
-        {
-            base.ReadFrom(buffer, offset);
-
-            StartBlock = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 16);
-            NumLinks = EndianUtilities.ToInt32LittleEndian(buffer, offset + 20);
-            _fileSize = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 24);
-            Offset = EndianUtilities.ToUInt16LittleEndian(buffer, offset + 26);
-            ParentInode = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 28);
-
-            return 32;
-        }
-
-        public override void WriteTo(byte[] buffer, int offset)
-        {
-            base.WriteTo(buffer, offset);
-
-            EndianUtilities.WriteBytesLittleEndian(StartBlock, buffer, offset + 16);
-            EndianUtilities.WriteBytesLittleEndian(NumLinks, buffer, offset + 20);
-            EndianUtilities.WriteBytesLittleEndian(_fileSize, buffer, offset + 24);
-            EndianUtilities.WriteBytesLittleEndian(Offset, buffer, offset + 26);
-            EndianUtilities.WriteBytesLittleEndian(ParentInode, buffer, offset + 28);
+            else
+            {
+                reader.Skip(4); // Number of links
+                FileSize = reader.ReadUInt();
+                StartBlock = reader.ReadUInt();
+                reader.Skip(4 + 2); // Parent inode, number of directory indexes
+                Offset = reader.ReadUShort();
+            }
         }
     }
 }

@@ -1,7 +1,6 @@
 using System.IO;
 using System.Linq;
 using System.Text;
-using SharpCompress.IO;
 
 namespace SharpCompress.Compressors.Xz;
 
@@ -17,9 +16,7 @@ public class XZHeader
 
     public static XZHeader FromStream(Stream stream)
     {
-        var header = new XZHeader(
-            new BinaryReader(NonDisposingStream.Create(stream), Encoding.UTF8)
-        );
+        var header = new XZHeader(new BinaryReader(stream, Encoding.UTF8, leaveOpen: true));
         header.Process();
         return header;
     }

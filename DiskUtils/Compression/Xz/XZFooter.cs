@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Text;
-using SharpCompress.IO;
 
 namespace SharpCompress.Compressors.Xz;
 
@@ -21,9 +20,7 @@ public class XZFooter
 
     public static XZFooter FromStream(Stream stream)
     {
-        var footer = new XZFooter(
-            new BinaryReader(NonDisposingStream.Create(stream), Encoding.UTF8)
-        );
+        var footer = new XZFooter(new BinaryReader(stream, Encoding.UTF8, leaveOpen: true));
         footer.Process();
         return footer;
     }

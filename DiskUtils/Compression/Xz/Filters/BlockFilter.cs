@@ -10,11 +10,11 @@ public abstract class BlockFilter : ReadOnlyStream
     {
         //Delta = 0x03,
         ArchX86Filter = 0x04,
-        ArchPowerPcFilter = 0x05,
-        ArchIa64Filter = 0x06,
+        //ArchPowerPcFilter = 0x05,
+        //ArchIa64Filter = 0x06,
         ArchArmFilter = 0x07,
         ArchArmThumbFilter = 0x08,
-        ArchSparcFilter = 0x09,
+        //ArchSparcFilter = 0x09,
         Lzma2 = 0x21
     }
 
@@ -22,11 +22,8 @@ public abstract class BlockFilter : ReadOnlyStream
         new()
         {
             { FilterTypes.ArchX86Filter, () => new X86Filter() },
-            { FilterTypes.ArchPowerPcFilter, () => new PowerPCFilter() },
-            { FilterTypes.ArchIa64Filter, () => new IA64Filter() },
             { FilterTypes.ArchArmFilter, () => new ArmFilter() },
             { FilterTypes.ArchArmThumbFilter, () => new ArmThumbFilter() },
-            { FilterTypes.ArchSparcFilter, () => new SparcFilter() },
             { FilterTypes.Lzma2, () => new Lzma2Filter() }
         };
 

@@ -20,60 +20,71 @@
 // DEALINGS IN THE SOFTWARE.
 //
 
-using System;
-using DiscUtils.Streams;
-
 namespace DiscUtils.SquashFs
 {
-    internal class RegularInode : Inode
+    internal sealed class RegularInode : Inode
     {
-        private uint _fileSize;
-        public uint FragmentKey;
-        public uint FragmentOffset;
-        public uint StartBlock;
+        private const uint NoFragment = 0xFFFFFFFF;
 
-        public override long FileSize
+        /// <summary>
+        /// Position of the first block. The others follow.
+        /// </summary>
+        public long StartBlock { get; }
+
+        /// <summary>
+        /// Index into the fragment table
+        /// </summary>
+        public uint FragmentKey { get; }
+
+        /// <summary>
+        /// Offset into the uncompressed fragment
+        /// </summary>
+        public uint FragmentOffset { get; }
+
+        /// <summary>
+        /// The size each block has on the disk. Bit 24 is set for uncompressed blocks.
+        /// </summary>
+        public int[] BlockLengths { get; }
+
+        public RegularInode(MetablockReader reader, bool extended, SuperBlock superBlock)
         {
-            get { return _fileSize; }
-
-            set
+            if (!extended)
             {
-                if (value > uint.MaxValue)
-                {
-                    throw new ArgumentOutOfRangeException(nameof(value), value,
-                        "File size greater than " + uint.MaxValue);
-                }
-
-                _fileSize = (uint)value;
+                StartBlock = reader.ReadUInt();
+                FragmentKey = reader.ReadUInt();
+                FragmentOffset = reader.ReadUInt();
+                FileSize = reader.ReadUInt();
             }
-        }
+            else
+            {
+                StartBlock = reader.ReadLong();
+                FileSize = reader.ReadLong();
+                reader.Skip(8 + 4); // Number of bytes in omitted blocks, number of links
+                FragmentKey = reader.ReadUInt();
+                FragmentOffset = reader.ReadUInt();
+                reader.Skip(4); // Index into the extended attributes table
+            }
 
-        public override int Size
-        {
-            get { return 32; }
-        }
+            long numBlocks = FileSize / superBlock.BlockSize;
+            if (FileSize % superBlock.BlockSize != 0 && FragmentKey == NoFragment)
+            {
+                ++numBlocks;
+            }
 
-        public override int ReadFrom(byte[] buffer, int offset)
-        {
-            base.ReadFrom(buffer, offset);
+            // Each block takes up four bytes in the inode table.
+            if (numBlocks < 0 || numBlocks > int.MaxValue / 4)
+            {
+                throw new IOException("Invalid SquashFS filesystem - bad file size");
+            }
 
-            NumLinks = 1;
-            StartBlock = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 16);
-            FragmentKey = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 20);
-            FragmentOffset = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 24);
-            _fileSize = EndianUtilities.ToUInt32LittleEndian(buffer, offset + 28);
+            // Not trusting the size enough to allocate the array up front.
+            var lengths = new List<int>();
+            for (long i = 0; i < numBlocks; ++i)
+            {
+                lengths.Add((int)reader.ReadUInt());
+            }
 
-            return 32;
-        }
-
-        public override void WriteTo(byte[] buffer, int offset)
-        {
-            base.WriteTo(buffer, offset);
-
-            EndianUtilities.WriteBytesLittleEndian(StartBlock, buffer, offset + 16);
-            EndianUtilities.WriteBytesLittleEndian(FragmentKey, buffer, offset + 20);
-            EndianUtilities.WriteBytesLittleEndian(FragmentOffset, buffer, offset + 24);
-            EndianUtilities.WriteBytesLittleEndian(_fileSize, buffer, offset + 28);
+            BlockLengths = lengths.ToArray();
         }
     }
 }

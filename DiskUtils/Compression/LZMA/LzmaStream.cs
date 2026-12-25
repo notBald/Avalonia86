@@ -30,24 +30,16 @@ public class LzmaStream : Stream
     private bool _needDictReset = true;
     private bool _needProps = true;
 
-    private readonly Encoder _encoder;
     private bool _isDisposed;
 
     public LzmaStream(byte[] properties, Stream inputStream)
-        : this(properties, inputStream, -1, -1, null, properties.Length < 5) { }
-
-    public LzmaStream(byte[] properties, Stream inputStream, long inputSize)
-        : this(properties, inputStream, inputSize, -1, null, properties.Length < 5) { }
-
-    public LzmaStream(byte[] properties, Stream inputStream, long inputSize, long outputSize)
-        : this(properties, inputStream, inputSize, outputSize, null, properties.Length < 5) { }
+        : this(properties, inputStream, -1, -1, properties.Length < 5) { }
 
     public LzmaStream(
         byte[] properties,
         Stream inputStream,
         long inputSize,
         long outputSize,
-        Stream presetDictionary,
         bool isLzma2
     )
     {
@@ -60,10 +52,6 @@ public class LzmaStream : Stream
         {
             _dictionarySize = BinaryPrimitives.ReadInt32LittleEndian(properties.AsSpan(1));
             _outWindow.Create(_dictionarySize);
-            if (presetDictionary != null)
-            {
-                _outWindow.Train(presetDictionary);
-            }
 
             _rangeDecoder.Init(inputStream);
 
@@ -80,54 +68,17 @@ public class LzmaStream : Stream
             _dictionarySize <<= (properties[0] >> 1) + 11;
 
             _outWindow.Create(_dictionarySize);
-            if (presetDictionary != null)
-            {
-                _outWindow.Train(presetDictionary);
-                _needDictReset = false;
-            }
 
             Properties = new byte[1];
             _availableBytes = 0;
         }
     }
 
-    public LzmaStream(LzmaEncoderProperties properties, bool isLzma2, Stream outputStream)
-        : this(properties, isLzma2, null, outputStream) { }
-
-    public LzmaStream(
-        LzmaEncoderProperties properties,
-        bool isLzma2,
-        Stream presetDictionary,
-        Stream outputStream
-    )
-    {
-        _isLzma2 = isLzma2;
-        _availableBytes = 0;
-        _endReached = true;
-
-        if (isLzma2)
-        {
-            throw new NotImplementedException();
-        }
-
-        _encoder = new Encoder();
-        _encoder.SetCoderProperties(properties.PropIDs, properties.Properties);
-        var prop = new byte[5];
-        _encoder.WriteCoderProperties(prop);
-        Properties = prop;
-
-        _encoder.SetStreams(null, outputStream, -1, -1);
-        if (presetDictionary != null)
-        {
-            _encoder.Train(presetDictionary);
-        }
-    }
-
-    public override bool CanRead => _encoder == null;
+    public override bool CanRead => true;
 
     public override bool CanSeek => false;
 
-    public override bool CanWrite => _encoder != null;
+    public override bool CanWrite => false;
 
     public override void Flush() { }
 
@@ -140,10 +91,6 @@ public class LzmaStream : Stream
         _isDisposed = true;
         if (disposing)
         {
-            if (_encoder != null)
-            {
-                _position = _encoder.Code(null, true);
-            }
             _inputStream?.Dispose();
         }
         base.Dispose(disposing);
@@ -317,13 +264,8 @@ public class LzmaStream : Stream
 
     public override void SetLength(long value) => throw new NotSupportedException();
 
-    public override void Write(byte[] buffer, int offset, int count)
-    {
-        if (_encoder != null)
-        {
-            _position = _encoder.Code(new MemoryStream(buffer, offset, count), false);
-        }
-    }
+    public override void Write(byte[] buffer, int offset, int count) =>
+        throw new NotSupportedException();
 
     public byte[] Properties { get; } = new byte[5];
 }

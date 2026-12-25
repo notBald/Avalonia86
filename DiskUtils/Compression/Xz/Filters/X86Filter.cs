@@ -49,7 +49,7 @@ public class X86Filter : BlockFilter
     public override int Read(byte[] buffer, int offset, int count)
     {
         var bytesRead = BaseStream.Read(buffer, offset, count);
-        BranchExecFilter.X86Converter(buffer, _ip, ref _state);
+        BranchExecFilter.X86Converter(buffer.AsSpan(offset, bytesRead), _ip, ref _state);
         _ip += (uint)bytesRead;
         return bytesRead;
     }

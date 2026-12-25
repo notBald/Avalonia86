@@ -4,7 +4,6 @@ using Avalonia86.Core;
 using Avalonia86.Models;
 using Avalonia86.Tools;
 using ReactiveUI;
-using SharpCompress.Common;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

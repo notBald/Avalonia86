@@ -9,24 +9,6 @@ public class Lzma2Filter : BlockFilter
     public override bool ChangesDataSize => true;
 
     private byte _dictionarySize;
-    public uint DictionarySize
-    {
-        get
-        {
-            if (_dictionarySize > 40)
-            {
-                throw new OverflowException("Dictionary size greater than UInt32.Max");
-            }
-
-            if (_dictionarySize == 40)
-            {
-                return uint.MaxValue;
-            }
-            var mantissa = 2 | (_dictionarySize & 1);
-            var exponent = (_dictionarySize / 2) + 11;
-            return (uint)mantissa << exponent;
-        }
-    }
 
     public override void Init(byte[] properties)
     {
