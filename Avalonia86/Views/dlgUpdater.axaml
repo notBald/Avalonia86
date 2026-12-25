@@ -188,7 +188,14 @@
 						</gb:GroupBox>
 					</DockPanel>
 				</TabItem>
-				<TabItem Header="{DynamicResource Tab.Download}" Theme="{StaticResource CustomTabItm}" IsEnabled="{Binding !DM.IsUpdating}">
+				<!-- Only one build can be installed each time the dialog is opened, so this tab is of no use afterwards -->
+				<TabItem Header="{DynamicResource Tab.Download}" Theme="{StaticResource CustomTabItm}">
+					<TabItem.IsEnabled>
+						<MultiBinding Converter="{x:Static BoolConverters.And}">
+							<Binding Path="!DM.IsUpdating" Mode="OneWay" />
+							<Binding Path="!HasUpdated" Mode="OneWay" />
+						</MultiBinding>
+					</TabItem.IsEnabled>
 					<gb:GroupBox Header="{DynamicResource Grp.SelectBuild}" Theme="{StaticResource GroupBoxClassic}" Margin="0, 0, 0, 10">
 						<DockPanel Margin="10, 5">
 							<Grid DockPanel.Dock="Top" ColumnDefinitions="Auto, 10, *, 20, Auto" Margin="0, 0, 0, 5">
