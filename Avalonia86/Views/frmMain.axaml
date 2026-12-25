@@ -375,7 +375,8 @@
 			<StackPanel Orientation="Horizontal" Spacing="0" Margin="0, 2, 0, 0" Background="{DynamicResource ToolbarBackgroundBrush}">
 				<StackPanel.Styles>
 					<!-- Applies animations to the Background and BorderBrush properties of all buttons within this StackPanel -->
-					<Style Selector=":is(Button)">
+					<!-- RepeatButton is excluded because the category ComboBox has them in its scroll bar, which would become as wide as the toolbar buttons. -->
+					<Style Selector=":is(Button):not(RepeatButton)">
 						<!-- In Avalonia, handling "Transparent" colors differs from XAML. In XAML, transparent colors are handled with special casing, but in Avalonia, we must manually account for it. 
 							 That's why we have the same start and end colors. The start color might need adjustment once we finalize the color scheme. 
 							 #see: https://github.com/AvaloniaUI/Avalonia/issues/15419 -->
