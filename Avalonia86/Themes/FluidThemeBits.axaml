@@ -274,6 +274,8 @@
 			<!-- Resources for ToolTip.xaml (Avalonia.Themes.Fluent/Accents/FluentControlResources.xaml) -->
 			<x:Double x:Key="ToolTipContentThemeFontSize">12</x:Double>
 			<Thickness x:Key="ToolTipBorderThemeThickness">1</Thickness>
+			<SolidColorBrush x:Key="SystemControlBackgroundChromeMediumLowBrush"
+						   Color="{StaticResource SystemChromeMediumLowColor}" />
 			<StaticResource x:Key="ToolTipForeground" ResourceKey="SystemControlForegroundBaseHighBrush" />
 			<StaticResource x:Key="ToolTipBackground" ResourceKey="SystemControlBackgroundChromeMediumLowBrush" />
 			<StaticResource x:Key="ToolTipBorderBrush" ResourceKey="SystemControlTransientBorderBrush" />
