@@ -365,7 +365,9 @@ public sealed class IsaMem
         uint baseSystemMemoryKb,
         bool is286)
     {
-        if (!HasConfiguredIsaMemCard(config["Other peripherals"], MaxIsaMemSlots))
+        config.TryGetValue("Other peripherals", out Dictionary<string, string> other);
+
+        if (!HasConfiguredIsaMemCard(other, MaxIsaMemSlots))
             return null;
 
         var isaMem = new IsaMem(baseSystemMemoryKb, config, is286);

@@ -25,7 +25,9 @@ namespace Avalonia86.Views;
 public partial class dlgUpdater : BaseWindow
 {
     private readonly dlgUpdaterModel _m;
-    private readonly Download86Manager _dm = new();
+
+    //Start Avalonia86 with this argument to try the updater without downloading or installing anything.
+    private readonly Download86Manager _dm = new(Program.Args != null && Array.IndexOf(Program.Args, "--test-updater") != -1);
 
     public dlgUpdater() : base("update")
     {
@@ -79,7 +81,7 @@ public partial class dlgUpdater : BaseWindow
     {
         _m.TabIndex = 1;
         _m.HasUpdated = true;
-        var dj = new Download86Manager.DownloadJob(_m.SelectedArtifact, _dm.LatestBuild.Value)
+        var dj = new Download86Manager.DownloadJob(_m.SelectedArtifact, _dm.SelectedBuild.Value)
         {
             Move86BoxToArchive = !string.IsNullOrWhiteSpace(_m.ArchiveName),
             DownloadExtras = _m.DownloadROMs,
@@ -439,7 +441,14 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
             {
                 bool is_writable = false;
                 var dir = CurrentApp.StartupPath;
-                if (Directory.Exists(dir))
+                if (dm.IsTestMode)
+                {
+                    //Same folder as below, but without creating it.
+                    exe_fld = IOPath.Combine(dir, "86Box");
+                    Has86BoxFolder = true;
+                    is_writable = true;
+                }
+                else if (Directory.Exists(dir))
                 {
                     dir = IOPath.Combine(dir, "86Box");
                     if (!Directory.Exists(dir))
@@ -522,13 +531,16 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
 
     private void _dm_PropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        //Note, LatestBuild is "invoked", meaning the background thread is waiting until we've
+        //Note, these are "invoked", meaning the background thread is waiting until we've
         //      done our work. This isn't strickly needed, but I'm being extra safe.
-        if (e.PropertyName == nameof(Download86Manager.LatestBuild))
+        if (e.PropertyName == nameof(Download86Manager.SelectedBuild))
         {
+            //The list of artifacts has been replaced
             SelectArtifact();
-
             this.RaisePropertyChanged(nameof(DownloadROMs));
+        }
+        else if (e.PropertyName == nameof(Download86Manager.LatestBuild))
+        {
             this.RaisePropertyChanged(nameof(CanUpdate));
         }
     }

@@ -1,6 +1,4 @@
-﻿using Avalonia86.Core;
-using Avalonia86.Views;
-using Avalonia86.Xplat;
+﻿﻿using Avalonia86.Views;
 using Avalonia.Threading;
 using DynamicData;
 using ReactiveUI;
@@ -9,51 +7,862 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
 namespace Avalonia86.Tools;
 
+/// <summary>
+/// The stages of an update. See Download86Manager.CreateProgressPlan for the order they are done in.
+/// </summary>
+public enum UpdateStage
+{
+    Download86Box,
+    VerifyExtract86Box,
+    Move86BoxToArchive,
+    MoveROMsToArchive,
+    MoveAssetsToArchive,
+    Store86BoxToDisk,
+    DownloadROMs,
+    ExtractROMs,
+    WriteROMsToDisk,
+    DownloadAssets,
+    ExtractAssets,
+    WriteAssetsToDisk
+}
+
+/// <summary>
+/// Downloads 86Box, ROMs and assets.
+/// </summary>
+/// <remarks>
+/// How to use:
+///  - FetchMetadata finds the latest build.
+///  - FetchBuildList finds all builds that can be downloaded. (Optional)
+///  - FetchBuild selects a specific build, instead of the latest. (Optional)
+///  - Update86Box downloads and installs an artifact from any build.
+///
+/// All public methods must be called from the UI thread. They return at once, with the work being
+/// done on a background thread. Only one job can run at a time, with one exception: Update86Box can
+/// be called while a fetch is still running, so that one don't have to wait for the changelog.
+/// </remarks>
 public class Download86Manager : ReactiveObject
 {
-    private double _current_progress;
-    private bool _is_working, _is_fetching_log, _is_updating;
-    private int? _latest_build;
-    private DateTime? _last_rom_commit, _last_asset_commit;
-
     private const string JENKINS_BASE_URL = "https://ci.86box.net/job/86Box";
     private const string JENKINS_LASTBUILD = JENKINS_BASE_URL + "/lastSuccessfulBuild";
+    private const string JENKINS_ALL_BUILDS = JENKINS_BASE_URL + "/api/json?tree=allBuilds[number,url,result]";
 
     private const string GITHUB_URL = "https://api.github.com/repos/86Box/";
-    private const string ROMS_URL = $"{GITHUB_URL}roms/";
-    private const string ROMS_COMMITS_URL = $"{ROMS_URL}commits";
-    private const string ROMS_ZIP_URL = $"https://github.com/86Box/roms/archive/refs/heads/master.zip";
 
-    private const string Assets_URL = $"{GITHUB_URL}assets/";
-    private const string Assets_COMMITS_URL = $"{Assets_URL}commits";
-    private const string Assets_ZIP_URL = $"https://github.com/86Box/assets/archive/refs/heads/master.zip";
+    //Used when the server doesn't tell how large a file is
+    private const long BOX_SIZE_ESTIMATE = 40 * 1024 * 1024;
+    private const long EXTRAS_SIZE_ESTIMATE = 90 * 1024 * 1024;
 
-    private static class Operation
+    //Limit on how many builds we fetch the changelog for
+    private const int MAX_CHANGELOG_BUILDS = 50;
+
+    //The latest build is never older than this, so if it is then something is wrong with the response.
+    private const int MIN_LATEST_BUILD = 12140;
+
+    //How long a download can go without receiving any data
+    private static readonly TimeSpan DOWNLOAD_TIMEOUT = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// ROMs and assets are downloaded in the same way. We always get the latest of these, regardless
+    /// of what build of 86Box is being downloaded, as they remain compatible with earlier builds.
+    /// </summary>
+    private sealed record Extras(
+        string Name, string LogName, string CommitsUrl, string ZipUrl,
+        UpdateStage Download, UpdateStage Extract, UpdateStage Write);
+
+    private static readonly Extras ROMs = new(
+        "ROMs", "ROMs", $"{GITHUB_URL}roms/commits", "https://github.com/86Box/roms/archive/refs/heads/master.zip",
+        UpdateStage.DownloadROMs, UpdateStage.ExtractROMs, UpdateStage.WriteROMsToDisk);
+
+    private static readonly Extras Assets = new(
+        "Assets", "Asset files", $"{GITHUB_URL}assets/commits", "https://github.com/86Box/assets/archive/refs/heads/master.zip",
+        UpdateStage.DownloadAssets, UpdateStage.ExtractAssets, UpdateStage.WriteAssetsToDisk);
+
+    private readonly IUpdateEnvironment _env;
+
+    private double _current_progress;
+    private bool _is_fetching_log, _is_updating;
+    private int? _latest_build, _selected_build;
+    private DateTime? _last_rom_commit, _last_asset_commit;
+
+    /// <param name="test_mode">
+    /// Simulates everything. Nothing is downloaded, and nothing is written to disk or the database.
+    /// </param>
+    public Download86Manager(bool test_mode = false)
+        : this(test_mode ? new TestUpdateEnvironment(TimeSpan.FromMilliseconds(50)) : new LiveUpdateEnvironment())
+    { }
+
+    internal Download86Manager(IUpdateEnvironment env)
     {
-        //These must be in the same order the operations are actually done, or the progress bar will skipp around.
-
-        public const int Download86Box = 0;
-        public const int VerifyExtract86Box = 1;
-        public const int Move86BoxToArchive = 2;
-        public const int MoveROMsToArchive = 3;
-        public const int MoveAssetsToArchive = 4;
-        public const int Store86BoxToDisk = 5;
-        public const int DownloadROMs = 6;
-        public const int ExtractROMs = 7;
-        public const int WriteROMsToDisk = 8;
-        public const int DownloadAssets = 9;
-        public const int ExtractAssets = 10;
-        public const int WriteAssetsToDisk = 11;
-
-        public const int Count = 12;
+        _env = env;
     }
+
+    #region State
+
+    public bool IsTestMode => _env.IsTestMode;
+
+    /// <summary>
+    /// Download manager is running
+    /// </summary>
+    public bool IsWorking => _is_fetching_log || _is_updating;
+
+    /// <remarks>
+    /// Note how we don't dispatch. That's important. The implementation depends
+    /// on this not being set from a background thread. If you need to change
+    /// this from a background thread, make sure to use "invoke" instead of post.
+    /// </remarks>
+    public bool IsFetching
+    {
+        get => _is_fetching_log;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _is_fetching_log, value);
+            this.RaisePropertyChanged(nameof(IsWorking));
+        }
+    }
+
+    /// <remarks>Only set this on the UI thread. See IsFetching.</remarks>
+    public bool IsUpdating
+    {
+        get => _is_updating;
+        private set
+        {
+            this.RaiseAndSetIfChanged(ref _is_updating, value);
+            this.RaisePropertyChanged(nameof(IsWorking));
+        }
+    }
+
+    public int? LatestBuild
+    {
+        get => _latest_build;
+        private set
+        {
+            //Invoke isn't strictly needed, but avoids potential race conditions.
+            Dispatcher.UIThread.Invoke(() => this.RaiseAndSetIfChanged(ref _latest_build, value));
+        }
+    }
+
+    /// <summary>
+    /// The build that Artifacts belongs to. This is the latest build, unless FetchBuild has been used.
+    /// </summary>
+    public int? SelectedBuild => _selected_build;
+
+    public DateTime? LatestRomCommit
+    {
+        get => _last_rom_commit;
+        private set
+        {
+            //Invoke isn't strictly needed, but avoids potential race conditions.
+            Dispatcher.UIThread.Invoke(() => this.RaiseAndSetIfChanged(ref _last_rom_commit, value));
+        }
+    }
+
+    public DateTime? LatestAssetsCommit
+    {
+        get => _last_asset_commit;
+        private set
+        {
+            //Invoke isn't strictly needed, but avoids potential race conditions.
+            Dispatcher.UIThread.Invoke(() => this.RaiseAndSetIfChanged(ref _last_asset_commit, value));
+        }
+    }
+
+    /// <summary>
+    /// Progress of the current update, from 0 to 100
+    /// </summary>
+    public double Progress
+    {
+        get => _current_progress;
+        private set => Dispatcher.UIThread.Post(() => this.RaiseAndSetIfChanged(ref _current_progress, value));
+    }
+
+    /// <summary>
+    /// Files that can be downloaded from SelectedBuild
+    /// </summary>
+    public SourceCache<JenkinsBase.Artifact, string> Artifacts { get; } = new(s => s.FileName);
+
+    /// <summary>
+    /// Builds that can be given to FetchBuild. Empty until FetchBuildList has been called.
+    /// </summary>
+    public SourceCache<JenkinsBase.BuildReference, int> AvailableBuilds { get; } = new(b => b.Number);
+
+    #endregion
+
+    #region Public methods
+
+    /// <summary>
+    /// Fetches the latest build, its changelog, and when ROMs and assets were last changed.
+    /// </summary>
+    public void FetchMetadata(FetchJob fjob)
+    {
+        StartFetch(fjob, async httpClient =>
+        {
+            var date = await FetchLastCommit(fjob, httpClient, ROMs);
+            if (date != null)
+                LatestRomCommit = date;
+
+            fjob.AddLog("");
+
+            date = await FetchLastCommit(fjob, httpClient, Assets);
+            if (date != null)
+                LatestAssetsCommit = date;
+
+            fjob.AddLog("");
+
+            var build = await FetchBuildInfo(fjob, httpClient, JENKINS_LASTBUILD);
+            if (build.Number < MIN_LATEST_BUILD)
+                throw new InvalidDataException("Parsing failed, invalid response");
+
+            SelectBuild(build);
+
+            //Note, must be done after updating Artifacts.
+            LatestBuild = build.Number;
+
+            await FetchChangelog(build, fjob, httpClient);
+        });
+    }
+
+    /// <summary>
+    /// Fetches the list of builds that can be downloaded into AvailableBuilds.
+    /// </summary>
+    public void FetchBuildList(FetchJob fjob)
+    {
+        StartFetch(fjob, async httpClient =>
+        {
+            fjob.AddLog("Connecting to: " + JENKINS_ALL_BUILDS);
+            var list = await FetchJson<JenkinsBuildList>(httpClient, JENKINS_ALL_BUILDS);
+
+            //Failed, aborted and unfinished builds have nothing to download.
+            var builds = list?.AllBuilds?.Where(b => b.Result == "SUCCESS" || b.Result == "UNSTABLE").ToList();
+            if (builds == null || builds.Count == 0)
+                throw new InvalidDataException("Parsing failed, invalid response");
+
+            Dispatcher.UIThread.Invoke(() =>
+            {
+                AvailableBuilds.Clear();
+                AvailableBuilds.AddOrUpdate(builds);
+            });
+
+            fjob.AddLog($"Found {builds.Count} builds");
+        });
+    }
+
+    /// <summary>
+    /// Selects a specific build, by fetching its artifacts and changelog. If this fails, the
+    /// existing selection is kept.
+    /// </summary>
+    /// <param name="build_number">Any build on the server, older or newer than what's installed</param>
+    public void FetchBuild(int build_number, FetchJob fjob)
+    {
+        StartFetch(fjob, async httpClient =>
+        {
+            var build = await FetchBuildInfo(fjob, httpClient, $"{JENKINS_BASE_URL}/{build_number}");
+
+            SelectBuild(build);
+
+            await FetchChangelog(build, fjob, httpClient);
+        });
+    }
+
+    /// <summary>
+    /// Downloads and installs 86Box, optionally along with the latest ROMs and assets.
+    /// </summary>
+    /// <remarks>
+    /// Some of the stages can in theory be done in parallel.
+    /// </remarks>
+    public void Update86Box(DownloadJob job)
+    {
+        if (IsUpdating)
+            throw new InvalidOperationException("Can't do two jobs");
+
+        //CurrentExe isn't thread safe, so what we need is collected before starting the background thread.
+        var install = GetInstallation(job.CurrentExe);
+
+        IsUpdating = true;
+        Progress = 0;
+
+        RunInBackground(job, httpClient => DoUpdate(job, install, httpClient), () => IsUpdating = false);
+    }
+
+    #endregion
+
+    #region Running jobs
+
+    private void StartFetch(FetchJob fjob, Func<HttpClient, Task> work)
+    {
+        if (IsWorking)
+            throw new InvalidOperationException("Can't do two jobs");
+
+        IsFetching = true;
+
+        RunInBackground(fjob, work, () => IsFetching = false);
+    }
+
+    /// <summary>
+    /// Runs a job on a background thread. A job stops by throwing, with the message being shown to the user.
+    /// </summary>
+    /// <param name="finished">Always called when the job ends, on the UI thread</param>
+    private void RunInBackground(LogJob job, Func<HttpClient, Task> work, Action finished)
+    {
+        if (IsTestMode)
+            job.AddLog(" -- TEST MODE: Nothing will be downloaded or written to disk --");
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var httpClient = _env.CreateHttpClient();
+                await work(httpClient);
+            }
+            catch (Exception e)
+            {
+                job.Error(e.Message);
+            }
+            finally
+            {
+                //Since IsFetching and IsUpdating are only flipped on the
+                //UI thread, this is thread safe to do.
+                Dispatcher.UIThread.Post(finished);
+            }
+        });
+    }
+
+    #endregion
+
+    #region Update
+
+    /// <summary>
+    /// Where the current 86Box is stored. A snapshot, so it's safe to use from any thread.
+    /// </summary>
+    private sealed record Installation(string ExePath, string StoreFolder, string RomFolder, string AssetFolder, string Arch, string Build);
+
+    private Installation GetInstallation(ExeModel exe)
+    {
+        string store = _env.FileExists(exe.VMExe) ? Path.GetDirectoryName(exe.VMExe) : _env.DefaultBoxFolder;
+
+        return new Installation(exe.VMExe, store, exe.VMRoms, exe.VMAssets, exe.Arch, exe.Build);
+    }
+
+    /// <summary>
+    /// Creates the plan for the progress bar. Stages must be added in the order they are actually done.
+    /// </summary>
+    /// <remarks>
+    /// Note, this isn't perfect. The update might decide to skip a stage for one reason or another. But, this is
+    /// what it hopes to do.
+    /// </remarks>
+    private static List<(UpdateStage, double)> CreateProgressPlan(DownloadJob job)
+    {
+        var plan = new List<(UpdateStage, double)>
+        {
+            (UpdateStage.Download86Box, 26),
+            (UpdateStage.VerifyExtract86Box, 3)
+        };
+
+        if (job.WillArchive)
+        {
+            plan.Add((UpdateStage.Move86BoxToArchive, 1));
+
+            if (job.WillArchiveROMs)
+                plan.Add((UpdateStage.MoveROMsToArchive, 1));
+            if (job.WillArchiveAssets)
+                plan.Add((UpdateStage.MoveAssetsToArchive, 1));
+        }
+
+        plan.Add((UpdateStage.Store86BoxToDisk, 1));
+
+        if (job.WillDownloadROMs)
+        {
+            plan.Add((UpdateStage.DownloadROMs, 29));
+            plan.Add((UpdateStage.ExtractROMs, 7));
+            plan.Add((UpdateStage.WriteROMsToDisk, 7));
+        }
+
+        if (job.WillDownloadAssets)
+        {
+            plan.Add((UpdateStage.DownloadAssets, 14));
+            plan.Add((UpdateStage.ExtractAssets, 5));
+            plan.Add((UpdateStage.WriteAssetsToDisk, 5));
+        }
+
+        return plan;
+    }
+
+    private async Task DoUpdate(DownloadJob job, Installation install, HttpClient httpClient)
+    {
+        var progress = new ProgressCalculator(CreateProgressPlan(job), p => Progress = p);
+
+        //Nothing on disk is touched until the download has been verified.
+        var files = await Download86Box(job, httpClient, progress);
+
+        if (job.WillArchive)
+            ArchiveCurrent(job, install, progress);
+
+        Store86Box(job, install, files, progress);
+
+        if (job.WillDownloadROMs)
+            await UpdateExtras(job, httpClient, progress, ROMs, install.RomFolder);
+
+        if (job.WillDownloadAssets)
+            await UpdateExtras(job, httpClient, progress, Assets, install.AssetFolder);
+
+        progress.CompleteAll();
+        job.AddLog(" -- Job done -- ");
+    }
+
+    private async Task<List<ExtractedFile>> Download86Box(DownloadJob job, HttpClient httpClient, ProgressCalculator progress)
+    {
+        string url = $"{JENKINS_BASE_URL}/{job.Number}/artifact/{job.Build.RelativePath}";
+
+        job.AddLog($"Downloading artifact: {job.Build.FileName}");
+        var data = await DownloadFile(job, httpClient, url, BOX_SIZE_ESTIMATE, progress, UpdateStage.Download86Box);
+        job.AddLog("Finished downloading 86Box artifact - Verifying");
+
+        if (HasExtension(job.Build, ".zip"))
+            return ExtractFilesFromZip(data, progress, UpdateStage.VerifyExtract86Box);
+
+        if (HasExtension(job.Build, ".AppImage"))
+        {
+            VerifyAppImage(job, data);
+            progress.Complete(UpdateStage.VerifyExtract86Box);
+
+            return new List<ExtractedFile> { new() { FilePath = job.Build.FileName, FileData = data } };
+        }
+
+        throw new NotSupportedException($"Unknown file type: {job.Build.FileName}");
+    }
+
+    private void VerifyAppImage(DownloadJob job, MemoryStream data)
+    {
+        API.IVerInfo vi;
+
+        try { vi = _env.ReadAppImageInfo(data); }
+        catch
+        {
+            job.AddLog(" - Skipping validation");
+            return;
+        }
+
+        if (vi == null)
+            throw new InvalidDataException(" - AppImage is not valid");
+
+        job.AddLog($" - 86Box version {vi.FileMajorPart}.{vi.FileMinorPart}.{vi.FileBuildPart} - Build: {vi.FilePrivatePart}");
+    }
+
+    /// <summary>
+    /// Moves the current 86Box to the archive, along with ROMs and assets if they are going to be replaced.
+    /// </summary>
+    private void ArchiveCurrent(DownloadJob job, Installation install, ProgressCalculator progress)
+    {
+        try
+        {
+            var path = _env.GetUniqueFolderName(job.ArchivePath, job.ArchiveName);
+
+            job.AddLog($"Archiving to: {path}");
+
+            //Move files
+            _env.CreateDirectory(path);
+            var files = _env.GetFiles(Path.GetDirectoryName(install.ExePath));
+            for (int c = 0; c < files.Length; c++)
+            {
+                var name = Path.GetFileName(files[c]);
+                _env.MoveFile(files[c], Path.Combine(path, name));
+                job.AddLog($" - {name}");
+
+                progress.Report(UpdateStage.Move86BoxToArchive, c + 1, files.Length);
+            }
+
+            //If we're not downloading new ROMs or assets, the current ones stay where they are.
+            if (job.WillArchiveROMs)
+                ArchiveFolder(job, "ROMs", install.RomFolder, Path.Combine(path, "roms"));
+            progress.Complete(UpdateStage.MoveROMsToArchive);
+
+            if (job.WillArchiveAssets)
+                ArchiveFolder(job, "Assets", install.AssetFolder, Path.Combine(path, "assets"));
+            progress.Complete(UpdateStage.MoveAssetsToArchive);
+
+            //Adds a new entry
+            var exe_path = Path.Combine(path, Path.GetFileName(install.ExePath));
+            Dispatcher.UIThread.Invoke(() =>
+                _env.AddArchivedExe(job.ArchiveName, exe_path, job.ArchiveComment, job.ArchiveVersion, install.Arch, install.Build));
+
+            job.AddLog($"Entry for {job.ArchiveName} created");
+            job.AddLog("");
+        }
+        catch (Exception e)
+        {
+            job.Error("Error: " + e.Message);
+            throw new IOException("Failed to archive current version - stopping.", e);
+        }
+    }
+
+    /// <summary>
+    /// Failing to archive ROMs or assets isn't considered serious enough to stop the update.
+    /// </summary>
+    private void ArchiveFolder(DownloadJob job, string what, string source, string dest)
+    {
+        if (!_env.DirectoryExists(source))
+            return;
+
+        try
+        {
+            job.AddLog($"Moving {what} to archive");
+            job.AddLog(" - Source: " + source);
+            job.AddLog(" - Dest: " + dest);
+            _env.MoveDirectory(source, dest);
+        }
+        catch (Exception e) { job.Error($"Failed to archive {what}: {e.Message}"); }
+    }
+
+    private void Store86Box(DownloadJob job, Installation install, List<ExtractedFile> files, ProgressCalculator progress)
+    {
+        bool is_app_image = HasExtension(job.Build, ".AppImage");
+
+        job.AddLog($"Writing new 86Box to: {install.StoreFolder}");
+
+        for (int c = 0; c < files.Count; c++)
+        {
+            var file = files[c];
+            var dest = Path.Combine(install.StoreFolder, file.FilePath);
+
+            job.AddLog($" - {Path.GetFileName(dest)}");
+            _env.WriteFile(dest, file.FileData);
+
+            if (is_app_image && !_env.SetExecutable(dest))
+                job.Error($"Failed to set {file.FilePath} executable.");
+
+            progress.Report(UpdateStage.Store86BoxToDisk, c + 1, files.Count);
+        }
+
+        job.AddLog("86Box has been updated.");
+
+        Dispatcher.UIThread.Invoke(() =>
+        {
+            var exe = job.CurrentExe;
+            exe.Build = job.Number.ToString();
+            exe.RaisePropertyChanged(nameof(ExeModel.Build));
+            exe.Version = "Unknown";
+            exe.RaisePropertyChanged(nameof(ExeModel.Version));
+            exe.Name = job.Number == LatestBuild ? "Latest" : $"Build {job.Number}";
+            exe.RaisePropertyChanged(nameof(ExeModel.Name));
+        });
+
+        //Removes the old app image. They have the build number in the name, so it won't have been overwritten.
+        if (is_app_image && job.Build.FileName != Path.GetFileName(install.ExePath) && _env.FileExists(install.ExePath))
+        {
+            job.AddLog("Removing: " + Path.GetFileName(install.ExePath));
+            _env.DeleteFile(install.ExePath);
+        }
+    }
+
+    private async Task UpdateExtras(DownloadJob job, HttpClient httpClient, ProgressCalculator progress, Extras extras, string folder)
+    {
+        job.AddLog("");
+        job.AddLog($"Downloading latest {extras.Name}");
+        var data = await DownloadFile(job, httpClient, extras.ZipUrl, EXTRAS_SIZE_ESTIMATE, progress, extras.Download);
+
+        job.AddLog($"Finished downloading {extras.LogName} - Verifying");
+        var files = ExtractFilesFromZip(data, progress, extras.Extract);
+
+        //A failure here is reported, but does not stop the rest of the update.
+        try
+        {
+            job.AddLog($"Writing {files.Count} {extras.Name} to: {folder}");
+            _env.CreateDirectory(folder);
+
+            for (int c = 0; c < files.Count; c++)
+            {
+                //GitHub puts everything inside a folder (i.e. "roms-master/"), which we don't want.
+                var name = files[c].FilePath;
+                name = name.Substring(name.IndexOf('/') + 1);
+
+                _env.WriteFile(Path.Combine(folder, name), files[c].FileData);
+
+                progress.Report(extras.Write, c + 1, files.Count);
+            }
+
+            job.AddLog($"{extras.Name} has been updated.");
+            job.FireUpdate();
+        }
+        catch (Exception e) { job.Error($"Failed to update {extras.Name}: {e.Message}"); }
+    }
+
+    #endregion
+
+    #region Download and unzip
+
+    /// <summary>
+    /// Downloads a file into memory
+    /// </summary>
+    /// <param name="size_estimate">Used for the progress bar if the server doesn't supply the size</param>
+    /// <returns>A new stream, positioned at the start. (Do not reuse memory streams. Linux fails to unzip.)</returns>
+    private static async Task<MemoryStream> DownloadFile(
+        LogJob job, HttpClient httpClient, string url, long size_estimate,
+        ProgressCalculator progress, UpdateStage stage)
+    {
+        job.AddLog("Connecting to: " + url);
+
+        using var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        EnsureSuccess(response);
+
+        var size = response.Content.Headers.ContentLength;
+        job.AddLog(size != null
+            ? $"Downloading {FolderSizeCalculator.ConvertBytesToReadableSize(size.Value)}"
+            : "Downloading (unknown size)");
+
+        var data = new MemoryStream();
+        using var source = await response.Content.ReadAsStreamAsync();
+        using var timeout = new CancellationTokenSource();
+        var buffer = new byte[81920];
+
+        while (true)
+        {
+            //HttpClient's own timeout only covers the headers, so without this a dead connection hangs forever.
+            timeout.CancelAfter(DOWNLOAD_TIMEOUT);
+
+            int bytes_read;
+            try { bytes_read = await source.ReadAsync(buffer, timeout.Token); }
+            catch (OperationCanceledException e) { throw new TimeoutException("The server stopped responding", e); }
+
+            if (bytes_read == 0)
+                break;
+
+            data.Write(buffer, 0, bytes_read);
+            progress.Report(stage, data.Length, size ?? size_estimate);
+        }
+
+        progress.Complete(stage);
+        data.Position = 0;
+        return data;
+    }
+
+    /// <summary>
+    /// Extracts all files into memory. Folders and empty files are left out.
+    /// </summary>
+    private static List<ExtractedFile> ExtractFilesFromZip(MemoryStream zip, ProgressCalculator progress, UpdateStage stage)
+    {
+        var files = new List<ExtractedFile>();
+
+        using var archive = new ZipArchive(zip, ZipArchiveMode.Read, true);
+
+        int nr = 0;
+        foreach (var entry in archive.Entries)
+        {
+            //Never write outside the destination folder
+            if (Path.IsPathRooted(entry.FullName) || entry.FullName.Split('/', '\\').Contains(".."))
+                throw new InvalidDataException($"Zip file contains an invalid path: {entry.FullName}");
+
+            if (entry.Length > 0)
+            {
+                using var source = entry.Open();
+                var data = new MemoryStream();
+                source.CopyTo(data);
+                data.Position = 0; // Reset the position to the beginning
+
+                files.Add(new ExtractedFile { FilePath = entry.FullName, FileData = data });
+            }
+
+            progress.Report(stage, ++nr, archive.Entries.Count);
+        }
+
+        if (files.Count == 0)
+            throw new InvalidDataException("Zip file is empty");
+
+        progress.Complete(stage);
+        return files;
+    }
+
+    private static bool HasExtension(JenkinsBase.Artifact artifact, string extension)
+    {
+        return artifact.FileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase);
+    }
+
+    #endregion
+
+    #region Jenkins and GitHub
+
+    /// <summary>
+    /// Makes this the selected build
+    /// </summary>
+    private void SelectBuild(JenkinsBuild build)
+    {
+        //Both are changed in one go, so that the UI never sees artifacts from one build and the number of another.
+        Dispatcher.UIThread.Invoke(() =>
+        {
+            Artifacts.Clear();
+            Artifacts.AddOrUpdate(build.Artifacts);
+
+            //Always raised, as Artifacts has been replaced even if the number is the same.
+            _selected_build = build.Number;
+            this.RaisePropertyChanged(nameof(SelectedBuild));
+        });
+    }
+
+    /// <param name="build_url">URL to the build, without /api/json</param>
+    private static async Task<JenkinsBuild> FetchBuildInfo(FetchJob fjob, HttpClient httpClient, string build_url)
+    {
+        string url = $"{build_url}/api/json";
+
+        fjob.AddLog("Connecting to: " + url);
+        var build = await FetchJson<JenkinsBuild>(httpClient, url);
+
+        if (build == null || build.Number < 1 || build.Url == null)
+            throw new InvalidDataException("Parsing failed, invalid response");
+
+        if (build.Artifacts == null || build.Artifacts.Count == 0)
+            throw new InvalidDataException($"Build {build.Number} has no files to download");
+
+        return build;
+    }
+
+    /// <summary>
+    /// Finds when ROMs or assets were last changed.
+    /// </summary>
+    /// <returns>Null if this can't be determined. That's not fatal, so the problem is just logged.</returns>
+    private static async Task<DateTime?> FetchLastCommit(FetchJob fjob, HttpClient httpClient, Extras extras)
+    {
+        fjob.AddLog("Connecting to: " + extras.CommitsUrl);
+
+        try { return await FetchLastCommitImpl(fjob, httpClient, extras); }
+        catch (Exception e)
+        {
+            fjob.Error(e.Message);
+            return null;
+        }
+    }
+
+    private static async Task<DateTime?> FetchLastCommitImpl(FetchJob fjob, HttpClient httpClient, Extras extras)
+    {
+        using var response = await httpClient.GetAsync($"{extras.CommitsUrl}?per_page=1");
+
+        if (!response.IsSuccessStatusCode)
+        {
+            if (response.StatusCode == HttpStatusCode.Forbidden &&
+                response.Headers.TryGetValues("X-RateLimit-Remaining", out var values) && values.Contains("0"))
+                fjob.Error("GitHub rate limit exceeded for your IP address. Please try again later.");
+            else
+                fjob.Error($"Failed to contact server, {extras.Name} download feature will likely not function");
+
+            return null;
+        }
+
+        using var json = await response.Content.ReadAsStreamAsync();
+        var commits = await JsonSerializer.DeserializeAsync<GithubCommit[]>(json);
+        var date = commits?.FirstOrDefault()?.Commit?.Committer?.Date;
+
+        if (date == null)
+            fjob.Error("Parsing failed, invalid response");
+        else
+            fjob.AddLog($"{extras.Name} last updated: " + date.Value.ToString("d", CultureInfo.CurrentCulture));
+
+        return date;
+    }
+
+    /// <summary>
+    /// Logs the changes between the installed build and the given build
+    /// </summary>
+    private static async Task FetchChangelog(JenkinsBuild build, FetchJob fjob, HttpClient httpClient)
+    {
+        int from = fjob.BuildNr;
+
+        if (from == -1)
+            from = build.Number - 1;
+
+        if (build.Number < from)
+        {
+            fjob.AddLog("Skipping fetching changelog: local build newer than server build");
+            return;
+        }
+
+        if (build.Number == from)
+        {
+            fjob.AddLog("Skipping fetching changelog: local build is same as server build");
+            return;
+        }
+
+        //Limit how many we fetch
+        from = Math.Max(from, build.Number - MAX_CHANGELOG_BUILDS);
+
+        fjob.AddLog($"Fetching changelog going from {from} to {build.Number}");
+        fjob.AddLog(" -- Changelog start --");
+
+        int count = 0;
+        for (int c = from + 1; c <= build.Number; c++)
+        {
+            try { count += await FetchChanges(c, httpClient, fjob); }
+            catch
+            {
+                fjob.Error($"Fetching of changelog for build {c} failed, aborting");
+                break;
+            }
+        }
+
+        if (count == 0)
+            fjob.AddLog(" -- There were no entries in the changelog --");
+        else if (count == 1)
+            fjob.AddLog(" -- There was 1 entry in the changelog --");
+        else
+            fjob.AddLog($" -- Changelog has {count} entries --");
+    }
+
+    /// <summary>
+    /// Logs the changes in a single build
+    /// </summary>
+    /// <returns>Number of changes</returns>
+    private static async Task<int> FetchChanges(int build, HttpClient httpClient, FetchJob fjob)
+    {
+        var run = await FetchJson<JenkinsRun>(httpClient, $"{JENKINS_BASE_URL}/{build}/api/json");
+
+        if (run?.ChangeSets == null)
+            throw new InvalidDataException("Parsing failed, invalid response");
+
+        //Some builds have no changes
+        var changes = run.ChangeSets.FirstOrDefault()?.Items;
+        if (changes == null)
+            return 0;
+
+        int count = 0;
+        foreach (var change in changes)
+        {
+            if (!string.IsNullOrWhiteSpace(change.Msg))
+            {
+                fjob.AddLog($"{change.Author?.FullName ?? "Unknown"}: {change.Msg}");
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    private static async Task<T> FetchJson<T>(HttpClient httpClient, string url)
+    {
+        using var response = await httpClient.GetAsync(url);
+        EnsureSuccess(response);
+
+        using var json = await response.Content.ReadAsStreamAsync();
+        return await JsonSerializer.DeserializeAsync<T>(json);
+    }
+
+    private static void EnsureSuccess(HttpResponseMessage response)
+    {
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            throw new HttpRequestException("Not found on the server");
+
+        if (!response.IsSuccessStatusCode)
+            throw new HttpRequestException($"Failed to contact server (error {(int)response.StatusCode})");
+    }
+
+    #endregion
+
+    #region Types
 
     public abstract class LogJob
     {
@@ -62,29 +871,28 @@ public class Download86Manager : ReactiveObject
 
         public void AddLog(string s)
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (Log != null)
-                    Log(s);
-            });
+            Dispatcher.UIThread.Post(() => Log?.Invoke(s));
         }
 
         public void Error(string s)
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                if (ErrorLog != null)
-                    ErrorLog(s);
-            });
+            Dispatcher.UIThread.Post(() => ErrorLog?.Invoke(s));
         }
     }
 
     public sealed class DownloadJob : LogJob
     {
-        public JenkinsBase.Artifact Build { get; private set; }
-        public readonly int Number;
+        public JenkinsBase.Artifact Build { get; }
+
+        /// <summary>
+        /// The build number that the artifact belongs to
+        /// </summary>
+        public int Number { get; }
 
         public bool Move86BoxToArchive { get; set; }
+
+        //There is 1 checkbox for both ROMs and Assets. If it has been set by the user, we download both. If it has
+        //been set programmatically, we only download the one that has been set.
         public bool DownloadExtras { get; set; }
         public bool DownloadAssets { get; set; }
         public bool DownloadROMs { get; set; }
@@ -92,6 +900,10 @@ public class Download86Manager : ReactiveObject
 
         public string ArchiveName { get; set; }
         public string ArchivePath { get; set; }
+
+        /// <summary>
+        /// Archive ROMs and assets too, if they are going to be replaced
+        /// </summary>
         public bool PreserveROMs { get; set; }
         public string ArchiveVersion { get; set; }
         public string ArchiveComment { get; set; }
@@ -99,16 +911,25 @@ public class Download86Manager : ReactiveObject
         //Beware. Not a thread safe object
         public ExeModel CurrentExe { get; set; }
 
+        //What the settings above adds up to
+        internal bool WillDownloadROMs => DownloadExtras && (DownloadUsrSet || DownloadROMs);
+        internal bool WillDownloadAssets => DownloadExtras && (DownloadUsrSet || DownloadAssets);
+        internal bool WillArchive => Move86BoxToArchive && !string.IsNullOrWhiteSpace(ArchivePath) && !string.IsNullOrWhiteSpace(ArchiveName);
+        internal bool WillArchiveROMs => WillArchive && PreserveROMs && WillDownloadROMs;
+        internal bool WillArchiveAssets => WillArchive && PreserveROMs && WillDownloadAssets;
+
+        /// <summary>
+        /// Fired when ROMs or assets have been updated
+        /// </summary>
         public event Action Update;
 
-        public void FireUpdate() 
+        public void FireUpdate()
         {
-            Dispatcher.UIThread.Invoke(() =>
-            {
-                Update?.Invoke();
-            });
+            Dispatcher.UIThread.Invoke(() => Update?.Invoke());
         }
 
+        /// <param name="build">The file to download</param>
+        /// <param name="build_number">The build the file belongs to</param>
         public DownloadJob(JenkinsBase.Artifact build, int build_number)
         {
             Build = build;
@@ -118,886 +939,15 @@ public class Download86Manager : ReactiveObject
 
     public sealed class FetchJob : LogJob
     {
-        public readonly int BuildNr;
+        /// <summary>
+        /// The installed build, or -1 if there is none. The changelog starts from here.
+        /// </summary>
+        public int BuildNr { get; }
 
         public FetchJob(int buildNr)
         {
             BuildNr = buildNr;
         }
-    }
-
-    /// <summary>
-    /// Download manager is running
-    /// </summary>
-    /// <remarks>
-    /// Note how we don't dispatch. That's important. The implementation depends
-    /// on this not being set from a background thread. If you need to change
-    /// this from a background thead, make sure to use "invoke" instea of post.
-    /// </remarks>
-    public bool IsWorking
-    {
-        get => _is_working;
-        private set
-        {
-            if (value && _is_working)
-                throw new Exception("Can't do two jobs");
-            this.RaiseAndSetIfChanged(ref _is_working, value);
-        }
-    }
-    public bool IsFetching
-    {
-        get => _is_fetching_log;
-        private set => this.RaiseAndSetIfChanged(ref _is_fetching_log, value);
-    }
-
-    public bool IsUpdating
-    {
-        get => _is_updating;
-        private set => this.RaiseAndSetIfChanged(ref _is_updating, value);
-    }
-
-    public int? LatestBuild
-    {
-        get => _latest_build;
-        private set
-        {
-            //Invoke isn't strickly needed, but avoids potential race conditions.
-            Dispatcher.UIThread.Invoke(() =>
-            {
-                this.RaiseAndSetIfChanged(ref _latest_build, value);
-            });
-        }
-    }
-
-    public DateTime? LatestRomCommit
-    {
-        get => _last_rom_commit;
-        set
-        {
-            //Invoke isn't strickly needed, but avoids potential race conditions.
-            Dispatcher.UIThread.Invoke(() =>
-            {
-                this.RaiseAndSetIfChanged(ref _last_rom_commit, value);
-            });
-        }
-    }
-
-    public DateTime? LatestAssetsCommit
-    {
-        get => _last_asset_commit;
-        set
-        {
-            //Invoke isn't strickly needed, but avoids potential race conditions.
-            Dispatcher.UIThread.Invoke(() =>
-            {
-                this.RaiseAndSetIfChanged(ref _last_asset_commit, value);
-            });
-        }
-    }
-
-    public double Progress
-    {
-        get => _current_progress;
-        set
-        {
-            Dispatcher.UIThread.Post(() => this.RaiseAndSetIfChanged(ref _current_progress, value));
-        }
-    }
-
-    public SourceCache<JenkinsBase.Artifact, string> Artifacts = new(s => s.FileName);
-
-    private HttpClient GetHttpClient()
-    {
-        var h = new HttpClient();
-        h.DefaultRequestHeaders.Add("User-Agent", "Avalonia86");
-        return h;
-    }
-
-    /// <summary>
-    /// Downloads new 86Box
-    /// </summary>
-    /// <param name="build"></param>
-    /// <param name="number"></param>
-    /// <param name="update_roms"></param>
-    /// <param name="files"></param>
-    /// <remarks>
-    ///About the progress bar
-    ///  1. Download 86Box
-    ///  2. Verify/Extract 86Box
-    ///  3. Move 86Box to archive
-    ///  4. Move ROMs to archive
-    ///  5. Store 86Box to disk
-    ///  6. Download ROMs
-    ///  7. Extract ROMs
-    ///  8. Write ROMs to disk
-    ///  9. Move Assets to archive
-    ///  10. Download Assets
-    ///  11. Extract Assets
-    ///  12. Write Assets to disk
-    ///
-    ///Some of these operation can in theory be done in parallel.
-    /// </remarks>
-    public void Update86Box(DownloadJob job)
-    {
-        //Since  this is done on the UI thread, it's thread safe, as the other
-        //thread will never set this false until we're off the UI thread.
-        if (!IsWorking)
-            IsWorking = true;
-        IsUpdating = true;
-        Progress = 0;
-
-        job.AddLog($"Downloading artifact: {job.Build.FileName}");
-        string url = $"{JENKINS_BASE_URL}/{job.Number}/artifact/{job.Build.RelativePath}";
-
-        //The progress bar is split into sections. Each section is taking a percentage out
-        //of one hundred.
-        double[] prog = new double[Operation.Count];
-        prog[Operation.Download86Box] = 26;
-        prog[Operation.VerifyExtract86Box] = 3;
-        prog[Operation.Move86BoxToArchive] = 1;
-        prog[Operation.MoveROMsToArchive] = 1;
-        prog[Operation.MoveAssetsToArchive] = 1;
-        prog[Operation.Store86BoxToDisk] = 1;
-        prog[Operation.DownloadROMs] = 29;
-        prog[Operation.ExtractROMs] = 7;
-        prog[Operation.WriteROMsToDisk] = 7;
-        prog[Operation.DownloadAssets] = 14;
-        prog[Operation.ExtractAssets] = 5;
-        prog[Operation.WriteAssetsToDisk] = 5;
-
-
-        //Removes jobs that won't be done. Note, this isn't perfect, it might
-        //decide to skip a job for one reason or another. But, this is what
-        //it hopes to do.
-        if (!job.Move86BoxToArchive)
-        {
-            prog[Operation.Move86BoxToArchive] = 0;
-            prog[Operation.MoveROMsToArchive] = 0;
-        }
-        if (!job.PreserveROMs)
-            prog[Operation.MoveROMsToArchive] = 0;
-        if (job.DownloadExtras)
-        {
-            if (!job.DownloadUsrSet)
-            {
-                if (!job.DownloadROMs)
-                {
-                    prog[Operation.DownloadROMs] = 0;
-                    prog[Operation.ExtractROMs] = 0;
-                    prog[Operation.WriteROMsToDisk] = 0;
-                    prog[Operation.MoveROMsToArchive] = 0;
-                }
-
-                if (!job.DownloadAssets)
-                {
-                    prog[Operation.DownloadAssets] = 0;
-                    prog[Operation.ExtractAssets] = 0;
-                    prog[Operation.WriteAssetsToDisk] = 0;
-                    prog[Operation.MoveAssetsToArchive] = 0;
-                }
-            }
-        }
-        else
-        {
-            prog[Operation.DownloadROMs] = 0;
-            prog[Operation.ExtractROMs] = 0;
-            prog[Operation.WriteROMsToDisk] = 0;
-            prog[Operation.MoveROMsToArchive] = 0;
-            prog[Operation.DownloadAssets] = 0;
-            prog[Operation.ExtractAssets] = 0;
-            prog[Operation.WriteAssetsToDisk] = 0;
-            prog[Operation.MoveAssetsToArchive] = 0;
-        }
-
-        //Adjusts the progress bar so that it adds up to 100
-        {
-            double total = 0;
-            foreach(var val in prog)
-                total += val;
-
-            if (total < 100)
-            {
-                for(int c=0; c < prog.Length; c++)
-                    prog[c] = prog[c] / total * 100;
-            }
-        }
-
-        var vm_exe = job.CurrentExe.VMExe;
-        var calc = new ProgressCalculator(prog);
-        ThreadPool.QueueUserWorkItem(async o =>
-        {
-            using var httpClient = GetHttpClient();
-
-            job.AddLog("Connecting to: " + url);
-
-            try
-            {
-                var zip_data = new MemoryStream();
-
-                using (var response = await httpClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
-                {
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        job.Error("Failed to contact server");
-                        return;
-                    }
-
-                    var total_bytes_to_read = response.Content.Headers.ContentLength ?? 40 * 1024 * 1024;
-
-                    job.AddLog($"Downloading {FolderSizeCalculator.ConvertBytesToReadableSize(total_bytes_to_read)}");
-                    using (var zip = await response.Content.ReadAsStreamAsync())
-                    {
-                        var buffer = new byte[81920];
-                        int bytes_read;
-                        int total_bytes_read = 0;
-
-                        while ((bytes_read = await zip.ReadAsync(buffer, 0, buffer.Length)) > 0)
-                        {
-                            zip_data.Write(buffer, 0, bytes_read);
-                            total_bytes_read += bytes_read;
-                            Progress = calc.CalculateProgress(Operation.Download86Box, total_bytes_read, total_bytes_to_read);
-                        }
-                    }
-                }
-
-                if (job.Build.FileName.EndsWith(".zip", StringComparison.InvariantCultureIgnoreCase))
-                {
-                    job.AddLog($"Finished downloading 86Box artifact - Verifying");
-                    var box_files = ExtractFilesFromZip(Operation.VerifyExtract86Box, zip_data, calc);
-
-                    if (!store_86_files(box_files, calc, job))
-                    {
-                        return;
-                    }
-                }
-                else if (job.Build.FileName.EndsWith(".AppImage", StringComparison.InvariantCultureIgnoreCase)) 
-                {
-                    job.AddLog($"Finished downloading 86Box artifact - Verifying:");
-                    try
-                    {
-                        zip_data.Position = 0;
-
-                        var vi = Platforms.Manager.Get86BoxInfo(zip_data);
-                        if (vi == null)
-                        {
-                            job.Error(" - AppImage is not valid");
-                            return;
-                        }
-
-                        job.AddLog($" - 86Box version {vi.FileMajorPart}.{vi.FileMinorPart}.{vi.FileBuildPart} - Build: {vi.FilePrivatePart}");
-                    } catch { job.AddLog(" - Skipping validation"); }
-
-                    zip_data.Position = 0;
-                    var ef = new ExtractedFile() { FileData = zip_data, FilePath = job.Build.FileName };
-                    var l = new List<ExtractedFile>
-                    {
-                        new ExtractedFile() { FilePath = "", FileData = new MemoryStream() },
-                        ef
-                    };
-
-                    if (!store_86_files(l, calc, job, true))
-                    {
-                        return;
-                    }
-
-                    //Removes the old app image.
-                    if (!string.Equals(job.Build.FileName, Path.GetFileName(vm_exe)) &&
-                        File.Exists(vm_exe))
-                    {
-                        job.AddLog("Removing: " + Path.GetFileName(vm_exe));
-                        File.Delete(vm_exe);
-                    }
-                }
-                else 
-                {
-                    throw new NotSupportedException(job.Build.FileName);
-                }
-
-                //There is 1 checkbox for both ROMs and Assets. If it has been set by the user, we dowload both. If it has
-                //been set programatically, we only download the one that has been set.
-
-                if (job.DownloadExtras)
-                {
-                    if (job.DownloadUsrSet)
-                    {
-                        if (!await DownloadExtras(job, httpClient, calc, ROMS_ZIP_URL, true))
-                            return;
-
-                        if (!await DownloadExtras(job, httpClient, calc, Assets_ZIP_URL, false))
-                            return;
-                    }
-                    else
-                    {
-                        if (job.DownloadROMs)
-                        {
-                            if (!await DownloadExtras(job, httpClient, calc, ROMS_ZIP_URL, true))
-                                return;
-                        }
-                        if (job.DownloadAssets)
-                        {
-                            if (!await DownloadExtras(job, httpClient, calc, Assets_ZIP_URL, false))
-                                return;
-                        }
-                    }
-                }
-
-                job.AddLog($" -- Job done -- ");
-            }
-            catch (Exception e)
-            {
-                job.Error(e.Message);
-            }
-            finally
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    //Since we are on the UI thread and IsWorking is only
-                    //flipped on the UI thread, this is thead safe to do.
-                    IsUpdating = false;
-                    IsWorking = IsFetching;
-                });
-            }
-        });
-    }
-
-    private async Task<bool> DownloadExtras(
-        DownloadJob job, HttpClient httpClient, ProgressCalculator calc, 
-        string zip_url, bool DL_ROMs)
-    {
-        string what = DL_ROMs ? "ROMs" : "Assets";
-        string what2 = DL_ROMs ? "ROMs" : "Asset files";
-        int download = DL_ROMs ? Operation.DownloadROMs : Operation.DownloadAssets;
-        int extract = DL_ROMs ? Operation.ExtractROMs : Operation.ExtractAssets;
-
-        job.AddLog("");
-        job.AddLog($"Downloading latest {what}");
-        job.AddLog("Connecting to: " + zip_url);
-        //Do not reuse memory stream. Linux fails to unzip.
-        var zip_data = new MemoryStream();
-
-        using (var response = await httpClient.GetAsync(zip_url, HttpCompletionOption.ResponseHeadersRead))
-        {
-            if (!response.IsSuccessStatusCode)
-            {
-                job.Error("Failed to contact server");
-                return false;
-            }
-
-            var files_bytes = response.Content.Headers.ContentLength ?? 90 * 1024 * 1024;
-            job.AddLog($"Downloading {FolderSizeCalculator.ConvertBytesToReadableSize(files_bytes)}");
-
-            using (var zip = await response.Content.ReadAsStreamAsync())
-            {
-                var buffer = new byte[81920];
-                int bytes_read;
-                int total_bytes_read = 0;
-
-                while ((bytes_read = await zip.ReadAsync(buffer, 0, buffer.Length)) > 0)
-                {
-                    zip_data.Write(buffer, 0, bytes_read);
-                    total_bytes_read += bytes_read;
-                    Progress = calc.CalculateProgress(download, total_bytes_read, files_bytes);
-                }
-            }
-        }
-
-        //This is a quick opperation, so I won't bother with having a progress bar or doing it on antoher thread, etc.
-        job.AddLog($"Finished downloading {what2} - Verifying");
-        zip_data.Position = 0;
-        var box_files = ExtractFilesFromZip(extract, zip_data, calc);
-
-        if (!store_asset_files(box_files, calc, job, what, DL_ROMs))
-        {
-            return false;
-        }
-
-        return true;
-    }
-
-    private bool store_asset_files(List<ExtractedFile> files, ProgressCalculator calc, DownloadJob job, string what, bool DL_ROMs)
-    {
-        string extra_dir = null;
-        int write = DL_ROMs ? Operation.WriteROMsToDisk : Operation.WriteAssetsToDisk;
-
-        //The propper way of doing this is to collect all this info first. For now, we
-        //disable the settings tab and anything that can change state while processing
-        //is going on.
-        Dispatcher.UIThread.Invoke(() =>
-        {
-            extra_dir = DL_ROMs ? job.CurrentExe.VMRoms : job.CurrentExe.VMAssets;
-        });
-        try
-        {
-            job.AddLog($"Writing {files.Count} {what} to: {extra_dir}");
-            Directory.CreateDirectory(extra_dir);
-            int strip = 0;
-            if (files.Count > 0)
-            {
-                strip = files[0].FilePath.Length;
-            }
-
-            for (int c = 0; c < files.Count; c++)
-            {
-                var file = files[c];
-
-                if (file.FileData.Length == 0)
-                    continue;
-
-                var dest = Path.Combine(extra_dir, file.FilePath.Substring(strip));
-                var dest_dir = Path.GetDirectoryName(dest);
-                if (!Directory.Exists(dest_dir))
-                    Directory.CreateDirectory(dest_dir);
-                else if (File.Exists(dest))
-                    File.Delete(dest);
-                File.WriteAllBytes(dest, file.FileData.ToArray());
-
-                Progress = calc.CalculateProgress(write, c, files.Count);
-            }
-
-            Progress = calc.CalculateProgress(write, 1, 1);
-
-            job.AddLog($"{what} has been updated.");
-            job.FireUpdate();
-            
-        }
-        catch (Exception e) { job.Error($"Failed to update {what}: " + e.Message); }
-
-        return true;
-    }
-
-    private bool store_86_files(List<ExtractedFile> files, ProgressCalculator calc, DownloadJob job, bool set_executable = false)
-    {
-        string store_path = null;
-        string vm_exe = null;
-        string rom_dir = null;
-        string asset_dir = null;
-
-        //The propper way of doing this is to collect all this info first. For now, we
-        //disable the settings tab and anything that can change state while proceesing
-        //is going on.
-        Dispatcher.UIThread.Invoke(() =>
-        {
-            vm_exe = job.CurrentExe.VMExe;
-            if (!File.Exists(vm_exe))
-                store_path = AppSettings.Settings.EXEdir;
-            else
-                store_path = Path.GetDirectoryName(vm_exe);
-            rom_dir = job.CurrentExe.VMRoms;
-            asset_dir = job.CurrentExe.VMAssets;
-        });
-
-
-        if (!string.IsNullOrEmpty(job.ArchivePath) && !string.IsNullOrEmpty(job.ArchiveName))
-        {
-            var path = FolderHelper.EnsureUniqueFolderName(job.ArchivePath, job.ArchiveName);
-
-            job.AddLog($"Archiving to: {path}");
-
-            try
-            {
-                //Move files
-                Directory.CreateDirectory(path);
-                var dir = Path.GetDirectoryName(vm_exe);
-                var dir_files = Directory.GetFiles(dir);
-                for (int c = 0; c < dir_files.Length; c++)
-                {
-                    var fname = Path.GetFileName(dir_files[c]);
-                    File.Move(dir_files[c], Path.Combine(path, fname));
-                    job.AddLog($" - {fname}");
-
-                    Progress = calc.CalculateProgress(Operation.Move86BoxToArchive, c, dir_files.Length);
-                }
-
-                if (job.PreserveROMs && Directory.Exists(rom_dir))
-                {
-                    var dest_dir = Path.Combine(path, "roms");
-
-                    //If we're downloading new roms, move them.
-                    if (job.DownloadExtras)
-                    {
-                        if (job.DownloadUsrSet || job.DownloadROMs)
-                        {
-                            try
-                            {
-                                job.AddLog("Moving ROMs to archive");
-                                job.AddLog(" - Source: " + rom_dir);
-                                job.AddLog(" - Dest: " + dest_dir);
-                                Directory.Move(rom_dir, dest_dir);
-                                Progress = calc.CalculateProgress(Download86Manager.Operation.MoveROMsToArchive, 0, 1);
-                            }
-                            catch { job.Error("Failed to archive roms"); }
-                        }
-                    }
-                    else
-                    {
-                        //Not downloading new roms, don't archive. 
-                        //try
-                        //{
-                        //    _m.AddToUpdateLog("Copy ROMs to archive");
-                        //    _m.AddToUpdateLog(" - Source: " + rom_dir);
-                        //    _m.AddToUpdateLog(" - Dest: " + dest_dir);
-                        //    string[] files = Directory.GetFiles(rom_dir, "*.*", SearchOption.AllDirectories);
-                        //    _m.AddToUpdateLog(" - Files to copy: " + files.Length);
-
-                        //    Directory.CreateDirectory(dest_dir);
-                        //    foreach (string file in files)
-                        //    {
-                        //        // Determine the destination path
-                        //        string relativePath = file.Substring(rom_dir.Length + 1);
-                        //        string destFile = IOPath.Combine(dest_dir, relativePath);
-
-                        //        // Ensure the destination subdirectory exists
-                        //        Directory.CreateDirectory(IOPath.GetDirectoryName(destFile));
-
-                        //        // Copy the file
-                        //        File.Copy(file, destFile, true); // true to overwrite existing files
-                        //    }
-                        //}
-                        //catch { _m.ErrorToUpdateLog("Failed to archive roms"); }
-                    }
-                }
-
-                if (job.PreserveROMs && Directory.Exists(asset_dir))
-                {
-                    var dest_dir = Path.Combine(path, "assets");
-
-                    //If we're downloading new assets, move them.
-                    if (job.DownloadExtras)
-                    {
-                        if (job.DownloadUsrSet || job.DownloadAssets)
-                        {
-                            try
-                            {
-                                job.AddLog("Moving Assets to archive");
-                                job.AddLog(" - Source: " + asset_dir);
-                                job.AddLog(" - Dest: " + dest_dir);
-                                Directory.Move(asset_dir, dest_dir);
-                                Progress = calc.CalculateProgress(Download86Manager.Operation.MoveAssetsToArchive, 0, 1);
-                            }
-                            catch { job.Error("Failed to archive assets"); }
-                        }
-                    }
-                }
-
-                //Adds a new entery
-                Dispatcher.UIThread.Invoke(() =>
-                {
-                    using (var t = AppSettings.Settings.BeginTransaction())
-                    {
-                        string exe_name = Path.Combine((string)path, "86Box.exe");
-                        AppSettings.Settings.AddExe(job.ArchiveName, exe_name, null, null, job.ArchiveComment, job.ArchiveVersion, job.CurrentExe.Arch, job.CurrentExe.Build, false);
-                        t.Commit();
-                    }
-
-                    job.AddLog($"Entry for {job.ArchiveName} created");
-                    job.AddLog($"");
-                });
-
-                Progress = calc.CalculateProgress(Download86Manager.Operation.Move86BoxToArchive, 1, 1);
-            }
-            catch (Exception e)
-            {
-                job.Error("Error: " + e.Message);
-                job.Error("Failed to arhive current version - stopping.");
-                return false;
-            }
-        }
-
-        job.AddLog($"Writing new 86Box to: {store_path}");
-
-        for (int c = 0; c < files.Count; c++)
-        {
-            Progress = calc.CalculateProgress(Download86Manager.Operation.Store86BoxToDisk, c, files.Count);
-
-            var file = files[c];
-
-            if (file.FileData.Length == 0)
-                continue;
-
-            var dest = Path.Combine(store_path, file.FilePath);
-            var dest_dir = Path.GetDirectoryName(dest);
-            if (!Directory.Exists(dest_dir))
-                Directory.CreateDirectory(dest_dir);
-            else if (File.Exists(dest))
-                File.Delete(dest);
-            job.AddLog($" - {Path.GetFileName(dest)}");
-            File.WriteAllBytes(dest, file.FileData.ToArray());
-
-            if (set_executable)
-            {
-                if (!Platforms.Shell.SetExecutable(dest))
-                    job.Error($"Failed to set {file.FilePath} executable.");
-            }
-        }
-        Progress = calc.CalculateProgress(Download86Manager.Operation.Store86BoxToDisk, 1, 1);
-
-        job.AddLog($"86Box has been updated.");
-
-        Dispatcher.UIThread.Invoke(() =>
-        {
-            job.CurrentExe.Build = LatestBuild.Value.ToString();
-            job.CurrentExe.RaisePropertyChanged(nameof(ExeModel.Build));
-            job.CurrentExe.Version = "Unknown";
-            job.CurrentExe.RaisePropertyChanged(nameof(ExeModel.Version));
-            job.CurrentExe.Name = "Latest";
-            job.CurrentExe.RaisePropertyChanged(nameof(ExeModel.Name));
-        });
-
-        return true;
-    }
-
-    private List<ExtractedFile> ExtractFilesFromZip(int operation, MemoryStream zipStream, ProgressCalculator calc)
-    {
-        var extractedFiles = new List<ExtractedFile>();
-
-        using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Read, true))
-        {
-            var total = archive.Entries.Count;
-            int nr = 0;
-            Progress = calc.CalculateProgress(operation, nr++, total);
-
-            foreach (var entry in archive.Entries)
-            {
-                using (var entryStream = entry.Open())
-                {
-                    var memoryStream = new MemoryStream();
-                    entryStream.CopyTo(memoryStream);
-                    memoryStream.Position = 0; // Reset the position to the beginning
-
-                    extractedFiles.Add(new ExtractedFile
-                    {
-                        FilePath = entry.FullName,
-                        FileData = memoryStream
-                    });
-                }
-
-                Progress = calc.CalculateProgress(operation, nr++, total);
-            }
-        }
-
-        return extractedFiles;
-    }
-
-    private async Task<GithubCommit[]> GithubConnect(FetchJob fjob, HttpClient httpClient, string connect_url, string name)
-    {
-        string github_url = $"{connect_url}?per_page=1";
-
-        GithubCommit[] gjob = null;
-
-        fjob.AddLog("Connecting to: " + connect_url);
-        using (var response = await httpClient.GetAsync(github_url))
-        {
-            if (!response.IsSuccessStatusCode)
-            {
-                if (response.StatusCode == System.Net.HttpStatusCode.Forbidden)
-                {
-                    IEnumerable<string> values;
-                    if (response.Headers.TryGetValues("X-RateLimit-Remaining", out values))
-                    {
-                        foreach (var value in values)
-                        {
-                            if (value == "0")
-                            {
-                                fjob.Error("GitHub rate limit exceeded for your IP address. Please try again later.");
-                                return null;
-                            }
-                        }
-                    }
-                }
-                fjob.Error($"Failed to contact server, {name} download feature will likely not function");
-            }
-            else
-            {
-                using (var json_str = await response.Content.ReadAsStreamAsync())
-                {
-                    gjob = JsonSerializer.Deserialize<GithubCommit[]>(json_str);
-                }
-            }
-        }
-
-        if (gjob != null && (gjob.Length == 0 || gjob[0].Commit == null || gjob[0].Commit.Committer == null))
-        {
-            fjob.Error($"Parsing failed, invalid response");
-            gjob = null;
-        }
-
-        return gjob;
-    }
-
-    public void FetchMetadata(FetchJob fjob)
-    {
-        const string jenkins_url = $"{JENKINS_LASTBUILD}/api/json";
-
-        IsWorking = true;
-        IsFetching = true;        
-
-        ThreadPool.QueueUserWorkItem(async o =>
-        {
-            using var httpClient = GetHttpClient();
-
-            try
-            {
-                GithubCommit[] gjob = await GithubConnect(fjob, httpClient, ROMS_COMMITS_URL, "ROMs");
-
-                if (gjob != null)
-                {
-                    var date = gjob[0].Commit.Committer.Date;
-                    fjob.AddLog("ROMs last updated: " + date.ToString("d", CultureInfo.CurrentCulture));
-                    LatestRomCommit = date;
-                }
-
-                fjob.AddLog("");
-
-                gjob = await GithubConnect(fjob, httpClient, Assets_COMMITS_URL, "Assets");
-
-                if (gjob != null)
-                {
-                    var date = gjob[0].Commit.Committer.Date;
-                    fjob.AddLog("Assets last updated: " + date.ToString("d", CultureInfo.CurrentCulture));
-                    LatestAssetsCommit = date;
-                }
-
-                fjob.AddLog("");
-
-
-                JenkinsBuild job;
-                fjob.AddLog("Connecting to: " + jenkins_url);
-                using (var response = await httpClient.GetAsync(jenkins_url))
-                {
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        fjob.Error("Failed to contact server");
-                        return;
-                    }
-
-                    using (var json_str = await response.Content.ReadAsStreamAsync())
-                    {
-                        //AddLog($"Parsing {FolderSizeCalculator.ConvertBytesToReadableSize(json_str.Length)} of data");
-                        job = JsonSerializer.Deserialize<JenkinsBuild>(json_str);
-                    }
-                }
-
-                if (job.Artifacts == null || job.Number < 6507 || job.Url == null || job.Artifacts.Count < 1)
-                {
-                    fjob.Error($"Parsing failed, invalid response");
-                    return;
-                }
-
-                //Note, SourceCache is thread safe
-                Artifacts.Clear();
-                Artifacts.AddOrUpdate(job.Artifacts);
-
-                //Note, must be done after upating Artifacts.
-                LatestBuild = job.Number;
-
-                //AddLog($"Latest build is {job.Number}");
-                var changelog = await FetchChangelog(job, fjob, httpClient);
-
-                if (changelog.Count == 0)
-                    fjob.AddLog($" -- There were no entries  in the changelog --");
-                else if (changelog.Count == 1)
-                    fjob.AddLog($" -- There was 1 entry in the changelog --");
-                else
-                    fjob.AddLog($" -- Changelog has {changelog.Count} entries --");
-            }
-            catch (Exception e)
-            {
-                fjob.Error(e.Message);
-            }
-            finally 
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    //Since we are on the UI thread and IsWorking is only
-                    //flipped on the UI thread, this is thead safe to do.
-                    IsFetching = false;
-                    IsWorking = IsUpdating;
-                });
-            }
-        });
-    }
-
-    private async Task<List<string>> FetchChangelog(JenkinsBuild build, FetchJob fjob, HttpClient httpClient)
-    {
-        List<string> changelog = new List<string>();
-        int from = fjob.BuildNr;
-
-        if (from == -1)
-            from = build.Number - 1;
-
-        if (build.Number < from)
-        {
-            fjob.AddLog($"Skipping fetching changelog: local build newer than server build");
-            return changelog;
-        }
-
-        if (build.Number == from)
-        {
-            fjob.AddLog($"Skipping fetching changelog: local build is same as server build");
-            return changelog;
-        }
-
-        //Limit how many we fetch
-        if (build.Number - from > 50)
-            from = build.Number - 50;
-
-        fjob.AddLog($"Fetching changelog going from {from} to {build.Number}");
-        fjob.AddLog($" -- Changelog start --");
-        for (int c = from + 1; c <= build.Number; c++)
-        {
-            bool sucess = false;
-
-            try { sucess = await FetchChangelog(c, changelog, httpClient, fjob); }
-            catch
-            { }
-
-            if (!sucess)
-            {
-                fjob.Error($"Fetching of changelog for build {c} failed, aborting");
-                break;
-            }
-        }
-
-        return changelog;
-    }
-
-    private async Task<bool> FetchChangelog(int build, List<string> changelog, HttpClient httpClient, FetchJob fjob)
-    {
-        string url = $"{JENKINS_BASE_URL}/{build}/api/json";
-        JenkinsRun job;
-        using (var response = await httpClient.GetAsync(url))
-        {
-            response.EnsureSuccessStatusCode();
-            using (var json_str = await response.Content.ReadAsStreamAsync())
-            {
-                job = JsonSerializer.Deserialize<JenkinsRun>(json_str);
-            }
-        }
-
-        if (job.ChangeSets == null)
-            return false;
-
-        if (job.ChangeSets.Count == 0)
-        {
-            //Some builds have no changes
-            return true;
-        }
-
-        var cs = job.ChangeSets[0];
-        
-        if (cs.Items != null)
-        {
-            foreach (var change in cs.Items)
-            {
-                if (!string.IsNullOrWhiteSpace(change.Msg))
-                {
-                    changelog.Add(change.Msg);
-                    fjob.AddLog($"{change.Author?.FullName ?? "Unknown"}: {change.Msg}");
-                }
-            }
-        }
-
-        return true;
     }
 
     public sealed class JenkinsRun : JenkinsBase
@@ -1010,6 +960,18 @@ public class Download86Manager : ReactiveObject
         // Additional properties specific to JenkinsBuild can be added here
     }
 
+    private sealed class JenkinsBuildList
+    {
+        [JsonPropertyName("allBuilds")]
+        public List<ListedBuild> AllBuilds { get; set; }
+    }
+
+    private sealed class ListedBuild : JenkinsBase.BuildReference
+    {
+        [JsonPropertyName("result")]
+        public string Result { get; set; }
+    }
+
     public class ExtractedFile
     {
         public string FilePath { get; set; }
@@ -1020,4 +982,6 @@ public class Download86Manager : ReactiveObject
             return FilePath;
         }
     }
+
+    #endregion
 }
