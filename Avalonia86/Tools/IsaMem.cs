@@ -2,6 +2,8 @@ using Avalonia86.Core;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 
 namespace Avalonia86.Tools;
 
@@ -47,7 +49,9 @@ internal static class IsaMem
 
             var section = FindSection(config, card, slot + 1);
             var memory = new IsaCardMemory(card.Name, is286);
-            card.Layout(new IsaCardSettings(card, section), memory);
+            config.NvrFiles.TryGetValue(GetNvrName(card, slot + 1), out var nvr);
+
+            card.Layout(new IsaCardSettings(card, section, nvr), memory);
             cards.Add(memory);
         }
 
@@ -56,6 +60,50 @@ internal static class IsaMem
 
         return IsaRangeCalculator.Calculate(board_kb, cards, unknown);
     }
+
+    /// <summary>
+    /// Reads the nvr files of the ISA memory cards into the config. Safe to call from any thread.
+    /// </summary>
+    /// <param name="nvr_folder">The machine's nvr folder. Does not have to exist.</param>
+    public static void LoadNvrFiles(RawConfig config, string nvr_folder)
+    {
+        if (!config.TryGetValue("Other peripherals", out var other))
+            return;
+
+        for (int slot = 0; slot < MAX_SLOTS; slot++)
+        {
+            if (!other.TryGetValue($"isamem{slot}_type", out string id) || IsaMemCards.Find(id) is not { HasNvr: true } card)
+                continue;
+
+            var name = GetNvrName(card, slot + 1);
+
+            try
+            {
+                //86Box may have the file open
+                using var file = new FileStream(Path.Combine(nvr_folder, name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var data = new MemoryStream();
+                file.CopyTo(data);
+                config.NvrFiles[name] = data.ToArray();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                //There's no file until the machine has been started once. The card then has its default settings.
+            }
+        }
+    }
+
+    /// <summary>
+    /// If this is one of the files read by LoadNvrFiles
+    /// </summary>
+    public static bool IsNvrFile(string path)
+    {
+        var name = Path.GetFileName(path);
+
+        return IsaMemCards.All.Any(c => c.HasNvr &&
+            Enumerable.Range(1, MAX_SLOTS).Any(nr => string.Equals(name, GetNvrName(c, nr), StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static string GetNvrName(IsaMemCard card, int number) => $"{card.Id}_{number}.nvr";
 
     /// <summary>
     /// Finds the section with the settings of a card.
@@ -85,11 +133,17 @@ internal sealed class IsaCardSettings
     private readonly IsaMemCard _card;
     private readonly Dictionary<string, string> _section;
 
+    /// <summary>
+    /// Contents of the card's nvr file, or null if there is none
+    /// </summary>
+    public byte[] Nvr { get; }
+
     /// <param name="section">The card's section in 86Box.cfg, or null if it has none</param>
-    public IsaCardSettings(IsaMemCard card, Dictionary<string, string> section)
+    public IsaCardSettings(IsaMemCard card, Dictionary<string, string> section, byte[] nvr = null)
     {
         _card = card;
         _section = section;
+        Nvr = nvr;
     }
 
     public int this[string name] => Get(name, NumberStyles.Integer);

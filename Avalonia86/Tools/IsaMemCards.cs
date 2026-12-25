@@ -31,6 +31,11 @@ internal sealed class IsaMemCard
     public string OldName { get; init; }
 
     /// <summary>
+    /// Set if the card stores settings in a nvr file, named "[id]_[slot].nvr"
+    /// </summary>
+    public bool HasNvr { get; init; }
+
+    /// <summary>
     /// Works out what memory the card adds
     /// </summary>
     public Action<IsaCardSettings, IsaCardMemory> Layout { get; }
@@ -112,6 +117,22 @@ internal static class IsaMemCards
         new("ev158a", "Everex EV-158A", EverexEV158A) { ["size"] = 2048, ["conv_start"] = -1, ["ext_start"] = 1024, ["ext_size"] = 0, ["base"] = 0x258 },
         new("ev178", "Everex EV-178", EverexEV178) { ["size"] = 2048, ["conv_start"] = -1, ["ext_start"] = 1024, ["ext_size"] = 0 },
         new("ibm_xma_isa_2mb", "IBM 2MB Expanded Memory Adapter (XMA)", IbmXma),
+
+        // ---- Intel Above Boards, set up with switches
+        new("iabpc", "Intel Above Board/PC", AboveBoard.PC) { ["size"] = 2048, ["conv_start"] = 640 },
+        new("iabpspc", "Intel Above Board PS/PC", AboveBoard.PC) { ["size"] = 1536, ["conv_start"] = 640 },
+        new("iabat", "Intel Above Board/AT", AboveBoard.AT) { ["size"] = 2048, ["conv_start"] = 0, ["ext_start"] = 1024, ["ext_size"] = 0 },
+        new("iabpsat", "Intel Above Board PS/AT", AboveBoard.AT) { ["size"] = 1536, ["conv_start"] = 0, ["ext_start"] = 1024, ["ext_size"] = 0 },
+
+        // ---- Intel Above Boards, set up by software. We can read the result from the nvr file.
+        new("iab286", "Intel Above Board 286 / PS/286", AboveBoard.Model286)
+            { HasNvr = true, ["size"] = 2048, ["width"] = 16, ["conv"] = 0, ["ext_start"] = 0, ["ext_size"] = 512 },
+        new("iabplus", "Intel Above Board Plus / Plus I/O", AboveBoard.Plus)
+            { HasNvr = true, ["size"] = 2048, ["width"] = 16, ["conv"] = 0, ["ext_start"] = 0, ["ext_size"] = 512, ["revision"] = 2 },
+        new("iabplus8", "Intel Above Board Plus 8 / Plus 8 I/O", AboveBoard.Plus8)
+            { HasNvr = true, ["size"] = 8192, ["width"] = 16, ["conv"] = 0, ["ext_start"] = 0, ["ext_size"] = 512, ["piggyback"] = 0 },
+        new("iabmmc", "Intel Matched Memory Classic", AboveBoard.Classic)
+            { HasNvr = true, ["size"] = 8192, ["width"] = 16, ["conv"] = 0, ["ext_start"] = 0, ["ext_size"] = 512 },
 
         // ---- Configured by software running on the machine, so 86Box.cfg only knows the size
         new("a6pak286", "AST SixPak 286 (memory)", (s, mem) => mem.AddSoftwareConfigured(s["size"])) { ["size"] = 2048 },

@@ -20,6 +20,7 @@ internal class Machine : IDisposable
     const string BOX_CONF = "86box.cfg";
     const string BOX_SCREENSHOTS = "screenshots";
     const string BOX_PRINTER = "printer";
+    const string BOX_NVR = "nvr";
 
     private BackgroundExecutor _worker = new();
 
@@ -215,6 +216,12 @@ internal class Machine : IDisposable
             check_folders = true;
             check_size = true;
         }
+        else if (IsaMem.IsNvrFile(e.FullPath))
+        {
+            //Written when the machine is reset or closed.
+            parse_config = true;
+            check_size = true;
+        }
         else if (e.ChangeType == WatcherChangeTypes.Renamed)
             //Something got renamed. Perhaps the "screenshot" folder got renamed, for instance.
             // (Deletion/Creation is handled above)
@@ -305,7 +312,7 @@ internal class Machine : IDisposable
                 () =>
                 {
                     if (parse_config)
-                        mi.Config = ReadConfig(mi.ConfigFile);
+                        mi.Config = ReadConfig(mi);
                     if (check_size)
                     {
                         var size = TryCheckFldSize(mi);
@@ -527,7 +534,7 @@ internal class Machine : IDisposable
 
     private void Update(MachineInfo mi)
     {
-        mi.Config = ReadConfig(mi.ConfigFile);
+        mi.Config = ReadConfig(mi);
         mi.VMSize = FolderSizeCalculator.GetFolderSizeAsStr(mi.VMPath);
         CheckFolders(mi);
 
@@ -561,7 +568,17 @@ internal class Machine : IDisposable
         }
     }
 
-    private RawConfig ReadConfig(string path)
+    private RawConfig ReadConfig(MachineInfo mi)
+    {
+        var config = ReadConfigFile(mi.ConfigFile);
+
+        //Some ISA memory cards keep their settings here instead of in 86Box.cfg
+        IsaMem.LoadNvrFiles(config, mi.NvrFld);
+
+        return config;
+    }
+
+    private RawConfig ReadConfigFile(string path)
     {
         RawConfig config = new RawConfig();
 
@@ -694,6 +711,7 @@ internal class Machine : IDisposable
         public string ConfigFile => Path.Combine(_path, BOX_CONF);
         public string SShotFld => Path.Combine(_path, BOX_SCREENSHOTS);
         public string PrtFld => Path.Combine(_path, BOX_PRINTER);
+        public string NvrFld => Path.Combine(_path, BOX_NVR);
         public string VMPath => _path;
 
         public MachineInfo(VMVisual row, int job_id)
@@ -709,5 +727,8 @@ internal class Machine : IDisposable
 
 public class RawConfig : Dictionary<string, Dictionary<string, string>>
 {
-
+    /// <summary>
+    /// Contents of the nvr files that has settings we need, by file name.
+    /// </summary>
+    public Dictionary<string, byte[]> NvrFiles { get; } = new(StringComparer.OrdinalIgnoreCase);
 }
