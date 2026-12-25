@@ -47,11 +47,12 @@ internal static class IsaMem
                 continue;
             }
 
-            var section = FindSection(config, card, slot + 1);
-            var memory = new IsaCardMemory(card.Name, is286);
-            config.NvrFiles.TryGetValue(GetNvrName(card, slot + 1), out var nvr);
+            var settings = new IsaCardSettings(card, FindSection(config, card, slot + 1));
+            if (card.HasNvr && config.NvrFiles.TryGetValue(GetNvrName(card, settings, slot + 1), out var nvr))
+                settings.Nvr = nvr;
 
-            card.Layout(new IsaCardSettings(card, section, nvr), memory);
+            var memory = new IsaCardMemory(card.Name, is286);
+            card.Layout(settings, memory);
             cards.Add(memory);
         }
 
@@ -75,7 +76,8 @@ internal static class IsaMem
             if (!other.TryGetValue($"isamem{slot}_type", out string id) || IsaMemCards.Find(id) is not { HasNvr: true } card)
                 continue;
 
-            var name = GetNvrName(card, slot + 1);
+            var settings = new IsaCardSettings(card, FindSection(config, card, slot + 1));
+            var name = GetNvrName(card, settings, slot + 1);
 
             try
             {
@@ -101,6 +103,11 @@ internal static class IsaMem
 
         return IsaMemCards.All.Any(c => c.HasNvr &&
             Enumerable.Range(1, MAX_SLOTS).Any(nr => string.Equals(name, GetNvrName(c, nr), StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private static string GetNvrName(IsaMemCard card, IsaCardSettings settings, int slot_number)
+    {
+        return GetNvrName(card, card.NvrNumberSetting != null ? settings[card.NvrNumberSetting] : slot_number);
     }
 
     private static string GetNvrName(IsaMemCard card, int number) => $"{card.Id}_{number}.nvr";
@@ -136,14 +143,13 @@ internal sealed class IsaCardSettings
     /// <summary>
     /// Contents of the card's nvr file, or null if there is none
     /// </summary>
-    public byte[] Nvr { get; }
+    public byte[] Nvr { get; set; }
 
     /// <param name="section">The card's section in 86Box.cfg, or null if it has none</param>
-    public IsaCardSettings(IsaMemCard card, Dictionary<string, string> section, byte[] nvr = null)
+    public IsaCardSettings(IsaMemCard card, Dictionary<string, string> section)
     {
         _card = card;
         _section = section;
-        Nvr = nvr;
     }
 
     public int this[string name] => Get(name, NumberStyles.Integer);

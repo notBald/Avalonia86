@@ -31,9 +31,14 @@ internal sealed class IsaMemCard
     public string OldName { get; init; }
 
     /// <summary>
-    /// Set if the card stores settings in a nvr file, named "[id]_[slot].nvr"
+    /// Set if the card stores settings in a nvr file, named "[id]_[number].nvr"
     /// </summary>
     public bool HasNvr { get; init; }
+
+    /// <summary>
+    /// Name of the setting with the number used in the name of the nvr file. If null, it's the slot number.
+    /// </summary>
+    public string NvrNumberSetting { get; init; }
 
     /// <summary>
     /// Works out what memory the card adds
@@ -134,8 +139,11 @@ internal static class IsaMemCards
         new("iabmmc", "Intel Matched Memory Classic", AboveBoard.Classic)
             { HasNvr = true, ["size"] = 8192, ["width"] = 16, ["conv"] = 0, ["ext_start"] = 0, ["ext_size"] = 512 },
 
-        // ---- Configured by software running on the machine, so 86Box.cfg only knows the size
-        new("a6pak286", "AST SixPak 286 (memory)", (s, mem) => mem.AddSoftwareConfigured(s["size"])) { ["size"] = 2048 },
+        // ---- AST card set up by software. Like above, but the nvr file has the board number instead of the slot number.
+        new("a6pak286", "AST SixPak 286 (memory)", SixPak286.Layout)
+            { HasNvr = true, NvrNumberSetting = "board", ["size"] = 2048, ["board"] = 1 },
+
+        // ---- Controlled by software running on the machine, and nothing is stored that tells what it's used for
         new("ec1834_mem", "Robotron EC 1834 Second Memory Expansion (K3575.10)", (s, mem) => mem.AddSoftwareConfigured(384)),
     }.ToDictionary(c => c.Id);
 
