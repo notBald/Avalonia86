@@ -58,6 +58,9 @@ public class Download86Manager : ReactiveObject
 
     private const string GITHUB_URL = "https://api.github.com/repos/86Box/";
 
+    //Only the newest is needed, as older releases are in OfficialBuilds.
+    private const string GITHUB_RELEASES = GITHUB_URL + "86Box/releases?per_page=10";
+
     //Used when the server doesn't tell how large a file is
     private const long BOX_SIZE_ESTIMATE = 40 * 1024 * 1024;
     private const long EXTRAS_SIZE_ESTIMATE = 90 * 1024 * 1024;
@@ -93,6 +96,7 @@ public class Download86Manager : ReactiveObject
     private bool _is_fetching_log, _is_updating;
     private int? _latest_build, _selected_build;
     private DateTime? _last_rom_commit, _last_asset_commit;
+    private IReadOnlyList<AvailableBuild> _available_builds = Array.Empty<AvailableBuild>();
 
     /// <param name="test_mode">
     /// Simulates everything. Nothing is downloaded, and nothing is written to disk or the database.
@@ -191,9 +195,13 @@ public class Download86Manager : ReactiveObject
     public SourceCache<JenkinsBase.Artifact, string> Artifacts { get; } = new(s => s.FileName);
 
     /// <summary>
-    /// Builds that can be given to FetchBuild. Empty until FetchBuildList has been called.
+    /// Builds that can be given to FetchBuild, newest first. Empty until FetchBuildList has been called.
     /// </summary>
-    public SourceCache<JenkinsBase.BuildReference, int> AvailableBuilds { get; } = new(b => b.Number);
+    public IReadOnlyList<AvailableBuild> AvailableBuilds
+    {
+        get => _available_builds;
+        private set => Dispatcher.UIThread.Invoke(() => this.RaiseAndSetIfChanged(ref _available_builds, value));
+    }
 
     #endregion
 
@@ -232,27 +240,35 @@ public class Download86Manager : ReactiveObject
     }
 
     /// <summary>
-    /// Fetches the list of builds that can be downloaded into AvailableBuilds.
+    /// Fetches the list of builds that can be downloaded into AvailableBuilds. If this fails, only
+    /// the official releases are listed.
     /// </summary>
     public void FetchBuildList(FetchJob fjob)
     {
         StartFetch(fjob, async httpClient =>
         {
-            fjob.AddLog("Connecting to: " + JENKINS_ALL_BUILDS);
-            var list = await FetchJson<JenkinsBuildList>(httpClient, JENKINS_ALL_BUILDS);
+            var releases = await FetchReleases(fjob, httpClient);
 
-            //Failed, aborted and unfinished builds have nothing to download.
-            var builds = list?.AllBuilds?.Where(b => b.Result == "SUCCESS" || b.Result == "UNSTABLE").ToList();
-            if (builds == null || builds.Count == 0)
-                throw new InvalidDataException("Parsing failed, invalid response");
-
-            Dispatcher.UIThread.Invoke(() =>
+            try
             {
-                AvailableBuilds.Clear();
-                AvailableBuilds.AddOrUpdate(builds);
-            });
+                fjob.AddLog("Connecting to: " + JENKINS_ALL_BUILDS);
+                var list = await FetchJson<JenkinsBuildList>(httpClient, JENKINS_ALL_BUILDS);
 
-            fjob.AddLog($"Found {builds.Count} builds");
+                //Failed, aborted and unfinished builds have nothing to download.
+                var numbers = list?.AllBuilds?
+                    .Where(b => b.Result == "SUCCESS" || b.Result == "UNSTABLE")
+                    .Select(b => b.Number).ToList();
+                if (numbers == null || numbers.Count == 0)
+                    throw new InvalidDataException("Parsing failed, invalid response");
+
+                AvailableBuilds = CreateBuildList(numbers, releases);
+                fjob.AddLog($"Found {numbers.Count} builds");
+            }
+            catch (Exception e)
+            {
+                AvailableBuilds = CreateBuildList(releases.Keys, releases);
+                fjob.Error($"Could not fetch the full list of builds, only showing releases: {e.Message}");
+            }
         });
     }
 
@@ -721,6 +737,30 @@ public class Download86Manager : ReactiveObject
             throw new InvalidDataException($"Build {build.Number} has no files to download");
 
         return build;
+    }
+
+    private static List<AvailableBuild> CreateBuildList(IEnumerable<int> numbers, Dictionary<int, string> releases)
+    {
+        return numbers.Distinct().OrderByDescending(n => n)
+            .Select(n => new AvailableBuild(n, releases.GetValueOrDefault(n))).ToList();
+    }
+
+    /// <summary>
+    /// Finds which builds are official releases.
+    /// </summary>
+    /// <remarks>We already know of most releases, so it isn't considered an error if GitHub can't be reached.</remarks>
+    private static async Task<Dictionary<int, string>> FetchReleases(FetchJob fjob, HttpClient httpClient)
+    {
+        GithubRelease[] releases = null;
+
+        try
+        {
+            fjob.AddLog("Connecting to: " + GITHUB_RELEASES);
+            releases = await FetchJson<GithubRelease[]>(httpClient, GITHUB_RELEASES);
+        }
+        catch (Exception e) { fjob.AddLog("Could not check for new releases: " + e.Message); }
+
+        return OfficialBuilds.Merge(releases ?? Array.Empty<GithubRelease>());
     }
 
     /// <summary>

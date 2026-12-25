@@ -134,6 +134,15 @@ internal sealed class TestUpdateEnvironment : IUpdateEnvironment
         {
             string path = uri.AbsolutePath;
 
+            if (path.EndsWith("/releases"))
+            {
+                return Json(new[]
+                {
+                    CreateRelease("v99.0", LATEST_BUILD - 9, false),
+                    CreateRelease("v99.0-beta", LATEST_BUILD - 19, true)
+                });
+            }
+
             if (uri.Host == "api.github.com")
                 return Json(new[] { new { commit = new { committer = new { date = DateTime.UtcNow } } } });
 
@@ -150,14 +159,14 @@ internal sealed class TestUpdateEnvironment : IUpdateEnvironment
             {
                 return Json(new
                 {
-                    allBuilds = Enumerable.Range(0, NUMBER_OF_BUILDS)
-                        .Select(c => new { number = LATEST_BUILD - c, url = uri.ToString(), result = c % 10 == 5 ? "FAILURE" : "SUCCESS" })
+                    allBuilds = Enumerable.Range(0, NUMBER_OF_BUILDS).Select(c => LATEST_BUILD - c).Concat(OfficialBuilds.Known.Keys)
+                        .Select(n => new { number = n, url = uri.ToString(), result = n > 90000 && n % 10 == 4 ? "FAILURE" : "SUCCESS" })
                 });
             }
 
             int build = LATEST_BUILD;
             if (parts.Length < 3 || parts[0] != "lastSuccessfulBuild" && !int.TryParse(parts[0], out build) ||
-                build > LATEST_BUILD || build <= LATEST_BUILD - NUMBER_OF_BUILDS)
+                (build > LATEST_BUILD || build <= LATEST_BUILD - NUMBER_OF_BUILDS) && !OfficialBuilds.Known.ContainsKey(build))
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
 
             if (parts[1] == "api")
@@ -168,17 +177,31 @@ internal sealed class TestUpdateEnvironment : IUpdateEnvironment
                 : Download(CreateData(), true);
         }
 
+        private static object CreateRelease(string tag, int build, bool beta)
+        {
+            return new { tag_name = tag, draft = false, prerelease = beta, assets = new[] { new { name = $"86Box-Windows-64-b{build}.zip" } } };
+        }
+
         private static object CreateBuild(int build, Uri uri)
         {
-            var files = new[]
-            {
-                $"86Box-NDR-Windows-64-b{build}.zip",
-                $"86Box-Windows-64-b{build}.zip",
-                $"86Box-NDR-Windows-arm64-b{build}.zip",
-                $"86Box-NDR-Linux-64-b{build}.AppImage",
-                $"86Box-NDR-Linux-arm64-b{build}.AppImage",
-                $"86Box-NDR-macOS-64-arm64-b{build}.zip"
-            };
+            //Same names as the real files. Early builds were only for Windows.
+            var files = build < 4000
+                ? new[]
+                {
+                    $"86Box-Debug-Windows-32-b{build}.zip",
+                    $"86Box-Debug-Windows-64-b{build}.zip",
+                    $"86Box-Windows-32-b{build}.zip",
+                    $"86Box-Windows-64-b{build}.zip"
+                }
+                : new[]
+                {
+                    $"86Box-Linux-x86_64-b{build}.AppImage",
+                    $"86Box-macOS-x86_64+arm64-b{build}.zip",
+                    $"86Box-NDR-Linux-arm64-b{build}.AppImage",
+                    $"86Box-NDR-Windows-64-b{build}.zip",
+                    $"86Box-NDR-Windows-ARM64-b{build}.zip",
+                    $"86Box-Windows-64-b{build}.zip"
+                };
 
             return new
             {

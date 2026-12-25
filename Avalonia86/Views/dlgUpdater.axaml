@@ -5,6 +5,7 @@
 		xmlns:gb="using:GroupBox.Avalonia.Controls"
 		xmlns:vm="clr-namespace:Avalonia86.ViewModels"
 		xmlns:v="clr-namespace:Avalonia86.Views"
+		xmlns:t="clr-namespace:Avalonia86.Tools"
 		xmlns:conv="clr-namespace:Avalonia86.Converters"
 		mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="450"
 		Width="600" Height="450"
@@ -33,6 +34,23 @@
 		<Style Selector="SelectableTextBlock.Error">
 			<Setter Property="Foreground" Value="Red" />
 		</Style>
+
+		<!-- The list of builds, where official releases stand out -->
+		<Style Selector="ListBox.builds ListBoxItem">
+			<Setter Property="Padding" Value="8, 3" />
+		</Style>
+		<Style Selector="TextBlock.release">
+			<Setter Property="FontWeight" Value="Bold" />
+		</Style>
+		<Style Selector="Border.release">
+			<Setter Property="Background" Value="#2e7d32" />
+			<Setter Property="CornerRadius" Value="3" />
+			<Setter Property="Padding" Value="6, 1" />
+		</Style>
+		<Style Selector="Border.release > TextBlock">
+			<Setter Property="Foreground" Value="White" />
+			<Setter Property="FontWeight" Value="Bold" />
+		</Style>
 	</Window.Styles>
 	<Grid>
 		<DockPanel Margin="12" IsVisible="{Binding Has86BoxFolder, Mode=OneTime}">
@@ -41,10 +59,11 @@
 					<Button.IsEnabled>
 						<MultiBinding Converter="{x:Static BoolConverters.And}">
 							<Binding Path="CanUpdate" Mode="OneWay" />
+							<Binding Path="HasArtifact" Mode="OneWay" />
 							<Binding Path="!HasUpdated" Mode="OneWay" />
 						</MultiBinding>
 					</Button.IsEnabled>
-					<TextBlock Text="{DynamicResource Upd.UpdateLatest}" />
+					<TextBlock Text="{Binding UpdateText, Mode=OneWay}" />
 				</Button>
 				<StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Bottom">
 					<Button Content="{DynamicResource Dlg.SaveSettings}" HorizontalAlignment="Stretch" Margin="0,0,20,0" IsEnabled="{Binding HasChanges}" Click="btnSave_Click" />
@@ -169,15 +188,32 @@
 						</gb:GroupBox>
 					</DockPanel>
 				</TabItem>
-				<TabItem Header="{DynamicResource Tab.Download}" Theme="{StaticResource CustomTabItm}" IsVisible="False">
-					<StackPanel>
-						<gb:GroupBox Header="Download release a build" Theme="{StaticResource GroupBoxClassic}">
-						
-						</gb:GroupBox>
-						<gb:GroupBox Header="Download a github build" Theme="{StaticResource GroupBoxClassic}">
-						
-						</gb:GroupBox>
-					</StackPanel>
+				<TabItem Header="{DynamicResource Tab.Download}" Theme="{StaticResource CustomTabItm}" IsEnabled="{Binding !DM.IsUpdating}">
+					<gb:GroupBox Header="{DynamicResource Grp.SelectBuild}" Theme="{StaticResource GroupBoxClassic}" Margin="0, 0, 0, 10">
+						<DockPanel Margin="10, 5">
+							<Grid DockPanel.Dock="Top" ColumnDefinitions="Auto, 10, *, 20, Auto" Margin="0, 0, 0, 5">
+								<TextBlock Text="{DynamicResource Upd.FindBuild}" Grid.Column="0" VerticalAlignment="Center" />
+								<TextBox Text="{Binding FindBuild}" Grid.Column="2" />
+								<CheckBox IsChecked="{Binding OnlyReleases}" Content="{DynamicResource Upd.OnlyReleases}" Grid.Column="4" />
+							</Grid>
+							<Grid DockPanel.Dock="Bottom" ColumnDefinitions="*, 10, Auto" Margin="0, 5, 0, 0">
+								<TextBlock Text="{Binding BuildStatus}" Grid.Column="0" VerticalAlignment="Center" TextWrapping="Wrap" />
+								<Button Content="{DynamicResource Upd.PickBuild}" Grid.Column="2" IsEnabled="{Binding CanPickBuild}" Click="btnPickBuild_Click" />
+							</Grid>
+							<ListBox Classes="builds" ItemsSource="{Binding VisibleBuilds}" SelectedItem="{Binding SelectedBuild}">
+								<ListBox.ItemTemplate>
+									<DataTemplate DataType="t:AvailableBuild">
+										<StackPanel Orientation="Horizontal" Spacing="10">
+											<TextBlock Classes.release="{Binding IsRelease}" Text="{Binding Number}" MinWidth="50" VerticalAlignment="Center" />
+											<Border Classes="release" IsVisible="{Binding IsRelease}">
+												<TextBlock Text="{Binding Release}" />
+											</Border>
+										</StackPanel>
+									</DataTemplate>
+								</ListBox.ItemTemplate>
+							</ListBox>
+						</DockPanel>
+					</gb:GroupBox>
 				</TabItem>
 				<TabItem Header="{DynamicResource Tab.Information}" Theme="{StaticResource CustomTabItm}">
 					<TabItem.Styles>

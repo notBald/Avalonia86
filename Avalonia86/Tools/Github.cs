@@ -8,6 +8,27 @@ using System.Threading.Tasks;
 
 namespace Avalonia86.Tools;
 
+public class GithubRelease
+{
+    [JsonPropertyName("tag_name")]
+    public string TagName { get; set; }
+
+    [JsonPropertyName("draft")]
+    public bool Draft { get; set; }
+
+    [JsonPropertyName("prerelease")]
+    public bool PreRelease { get; set; }
+
+    [JsonPropertyName("assets")]
+    public Asset[] Assets { get; set; }
+
+    public class Asset
+    {
+        [JsonPropertyName("name")]
+        public string Name { get; set; }
+    }
+}
+
 public class GithubCommit
 {
     [JsonPropertyName("sha")]

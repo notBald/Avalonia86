@@ -13,6 +13,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reactive.Linq;
 using System.Runtime.InteropServices;
 using static Avalonia86.Tools.JenkinsBase;
@@ -79,8 +80,9 @@ public partial class dlgUpdater : BaseWindow
 
     private void btnUpdatel_Click(object sender, RoutedEventArgs e)
     {
-        _m.TabIndex = 1;
+        _m.TabIndex = dlgUpdaterModel.TAB_UPDATE;
         _m.HasUpdated = true;
+        _m.RaisePropertyChanged(nameof(dlgUpdaterModel.CanPickBuild));
         var dj = new Download86Manager.DownloadJob(_m.SelectedArtifact, _dm.SelectedBuild.Value)
         {
             Move86BoxToArchive = !string.IsNullOrWhiteSpace(_m.ArchiveName),
@@ -107,6 +109,20 @@ public partial class dlgUpdater : BaseWindow
         _dm.Update86Box(dj);
         _m.RaisePropertyChanged(nameof(dlgUpdaterModel.HasUpdated));
     }
+
+    private void btnPickBuild_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_m.CanPickBuild)
+            return;
+
+        _m.ChangeLog.Clear();
+
+        var fj = new Download86Manager.FetchJob(_m.CurrentBuild);
+        fj.Log += AddToChangeLog;
+        fj.ErrorLog += ErrorToChangeLog;
+        _m.PickBuild(fj);
+    }
+
     private void AddToUpdateLog(string s)
     {
         _m.UpdateLog.Add(new LogEntery() { Entery = s });
@@ -183,9 +199,142 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
 
     public bool HasUpdated { get; set; }
 
-    public int TabIndex { get => _tab_idx; set => this.RaiseAndSetIfChanged(ref _tab_idx, value); }
+    //Must match the order of the tabs in the axaml file
+    internal const int TAB_UPDATE = 1, TAB_DOWNLOAD = 2;
 
-    public bool CanUpdate { get => _dm.LatestBuild != null && _dm.LatestBuild > CurrentBuild; }
+    public int TabIndex
+    {
+        get => _tab_idx;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _tab_idx, value);
+
+            if (value == TAB_DOWNLOAD)
+                LoadBuildList();
+        }
+    }
+
+    /// <summary>
+    /// There must be a newer build, unless the user has picked a build in the download tab.
+    /// </summary>
+    public bool CanUpdate
+    {
+        get => _wanted_build == null && (_picked_build != null || _dm.LatestBuild != null && _dm.LatestBuild > CurrentBuild);
+    }
+
+    public string UpdateText
+    {
+        get => _picked_build != null ? string.Format(L.T("Upd.InstallBuild"), _picked_build) : L.T("Upd.UpdateLatest");
+    }
+
+    #region Download tab
+
+    //The build that's being fetched, and the build that has been fetched.
+    private AvailableBuild _wanted_build, _picked_build;
+
+    private AvailableBuild _sel_build;
+    private bool _only_releases, _has_build_list, _build_list_failed;
+    private string _find_build = "", _build_status;
+    private IReadOnlyList<AvailableBuild> _visible_builds = Array.Empty<AvailableBuild>();
+
+    /// <summary>
+    /// The builds being listed, after filtering
+    /// </summary>
+    public IReadOnlyList<AvailableBuild> VisibleBuilds
+    {
+        get => _visible_builds;
+        private set => this.RaiseAndSetIfChanged(ref _visible_builds, value);
+    }
+
+    public AvailableBuild SelectedBuild
+    {
+        get => _sel_build;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _sel_build, value);
+            this.RaisePropertyChanged(nameof(CanPickBuild));
+        }
+    }
+
+    public bool OnlyReleases
+    {
+        get => _only_releases;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _only_releases, value);
+            FilterBuilds();
+        }
+    }
+
+    /// <summary>
+    /// Start of a build number or version
+    /// </summary>
+    public string FindBuild
+    {
+        get => _find_build;
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _find_build, value);
+            FilterBuilds();
+        }
+    }
+
+    public string BuildStatus
+    {
+        get => _build_status;
+        private set => this.RaiseAndSetIfChanged(ref _build_status, value);
+    }
+
+    public bool CanPickBuild => SelectedBuild != null && !_dm.IsWorking && !HasUpdated;
+
+    private void LoadBuildList()
+    {
+        //If the manager is busy we'll be called again when it's done.
+        if (_has_build_list || _dm.IsWorking || HasUpdated || Design.IsDesignMode)
+            return;
+
+        //Set to false again on failure, so that there's a new attempt the next time the tab is opened.
+        _has_build_list = true;
+
+        var fj = new Download86Manager.FetchJob(CurrentBuild);
+        fj.Log += s => BuildStatus = s;
+        fj.ErrorLog += s =>
+        {
+            BuildStatus = s;
+            _has_build_list = false;
+            _build_list_failed = true;
+        };
+        _dm.FetchBuildList(fj);
+    }
+
+    private void FilterBuilds()
+    {
+        var find = (FindBuild ?? "").Trim();
+        var selected = SelectedBuild;
+
+        VisibleBuilds = _dm.AvailableBuilds.Where(b =>
+            (!OnlyReleases || b.IsRelease) &&
+            (b.Number.ToString().StartsWith(find) ||
+             b.IsRelease && (b.Release.StartsWith(find, StringComparison.OrdinalIgnoreCase) || b.Release.StartsWith("v" + find, StringComparison.OrdinalIgnoreCase)))).ToList();
+
+        //The list box drops the selection when it gets a new list
+        SelectedBuild = VisibleBuilds.Contains(selected) ? selected : null;
+    }
+
+    /// <summary>
+    /// Fetches the build selected in the list. When done, we move to the update tab.
+    /// </summary>
+    internal void PickBuild(Download86Manager.FetchJob fj)
+    {
+        _wanted_build = SelectedBuild;
+        BuildStatus = "";
+        fj.ErrorLog += s => BuildStatus = s;
+        this.RaisePropertyChanged(nameof(CanUpdate));
+
+        _dm.FetchBuild(_wanted_build.Number, fj);
+    }
+
+    #endregion
 
 
     internal bool DL_ROMs_USER_SET = false, DL_ROMS;
@@ -324,8 +473,14 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
     public Artifact SelectedArtifact 
     { 
         get => _sel_art;
-        set => this.RaiseAndSetIfChanged(ref _sel_art, value);
+        set
+        {
+            this.RaiseAndSetIfChanged(ref _sel_art, value);
+            this.RaisePropertyChanged(nameof(HasArtifact));
+        }
     }
+
+    public bool HasArtifact => _sel_art != null;
 
     public int CurrentBuild
     {
@@ -538,6 +693,35 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
             //The list of artifacts has been replaced
             SelectArtifact();
             this.RaisePropertyChanged(nameof(DownloadROMs));
+
+            if (_wanted_build != null)
+            {
+                _picked_build = _wanted_build;
+                _wanted_build = null;
+                this.RaisePropertyChanged(nameof(UpdateText));
+                this.RaisePropertyChanged(nameof(CanUpdate));
+                TabIndex = TAB_UPDATE;
+            }
+        }
+        else if (e.PropertyName == nameof(Download86Manager.AvailableBuilds))
+        {
+            FilterBuilds();
+        }
+        else if (e.PropertyName == nameof(Download86Manager.IsWorking))
+        {
+            if (!_dm.IsWorking)
+            {
+                //Still set if the build could not be fetched
+                _wanted_build = null;
+                this.RaisePropertyChanged(nameof(CanUpdate));
+
+                //The tab may have been opened while we were busy.
+                if (TabIndex == TAB_DOWNLOAD && !_build_list_failed)
+                    LoadBuildList();
+                _build_list_failed = false;
+            }
+
+            this.RaisePropertyChanged(nameof(CanPickBuild));
         }
         else if (e.PropertyName == nameof(Download86Manager.LatestBuild))
         {
@@ -545,43 +729,47 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// Finds the artifact that best fits the preferences.
+    /// </summary>
+    /// <returns>
+    /// Null if there's nothing for this OS, which is common for early builds. We don't
+    /// pick something that won't run, but the user is free to do so.
+    /// </returns>
+    internal static Artifact FindBestArtifact(IEnumerable<Artifact> artifacts, string os, string arch, bool pref_ndr)
+    {
+        Artifact best = null;
+        int best_score = -1;
+
+        foreach (var art in artifacts)
+        {
+            bool has(string s) => art.FileName.Contains(s, StringComparison.OrdinalIgnoreCase);
+
+            if (!has(os))
+                continue;
+
+            //Note that there are 32-bit arm builds too, and that Linux and macOS use "x86_64" instead of "64"
+            bool right_arch = arch == "arm" ? has("arm64") : has("-64") || has("x86_64");
+
+            int score = (right_arch ? 4 : 0) + (has("-Debug-") ? 0 : 2) + (has("-NDR-") == pref_ndr ? 1 : 0);
+            if (score > best_score)
+            {
+                best = art;
+                best_score = score;
+            }
+        }
+
+        return best;
+    }
+
     private void SelectArtifact()
     {
-        Artifact candidate = null;
-        Artifact fallback = null;
-        bool has_ndr = false;
         bool dl_roms = false;
         bool dl_assets = false;
 
         //We adjust the selection to the prefered artifact
         if (Artifacts != null)
-        {
-            foreach (var art in Artifacts)
-            {
-                if (art.FileName.Contains(SelectedOS.ID, StringComparison.InvariantCultureIgnoreCase))
-                {
-                    fallback = art;
-
-                    if (art.FileName.Contains("-" + SelectedArch.ID, StringComparison.InvariantCultureIgnoreCase))
-                    {
-                        if (candidate == null || has_ndr != PrefNDR)
-                        {
-                            candidate = art;
-                            has_ndr = art.FileName.Contains("-NDR-");
-                        }
-                    }
-                }
-            }
-
-            if (candidate == null)
-            {
-                candidate = fallback;
-
-                if (candidate == null && Artifacts.Count > 0)
-                    candidate = Artifacts[0];
-            }
-            SelectedArtifact = candidate;
-        }
+            SelectedArtifact = FindBestArtifact(Artifacts, SelectedOS.ID, SelectedArch.ID, PrefNDR);
 
         if (UpdateROMs && (RomsLastUpdated == null || _dm.LatestRomCommit != null && (_dm.LatestRomCommit.Value > RomsLastUpdated.Value)))
         {
