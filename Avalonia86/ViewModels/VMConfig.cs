@@ -109,14 +109,22 @@ public class VMConfig : ReactiveObject
     /// </summary>
     private readonly Lazy<IsaMemorySummary> _isa_memory;
 
-    private IsaMemorySummary ReadIsaMemory()
+    private IsaMemorySummary ReadIsaMemory() => IsaMem.Read(_config, BoardMemoryKb, Is286);
+
+    /// <summary>
+    /// If the CPU is a 286 or better, and can thus have extended memory.
+    /// </summary>
+    private bool Is286
     {
-        var type = SystemType;
+        get
+        {
+            //86Box always writes the CPU, so the machine type is only needed for incomplete config files.
+            if (!_machine.TryGetValue("cpu_family", out string cpu))
+                return SystemType is not ("8088" or "8086" or "80186" or "V20");
 
-        if (type is "8088" or "8086" or "ISA")
-            return IsaMem.Read(_config, BoardMemoryKb, is286: type is "ISA");
-
-        return null;
+            //There are variants of these, like "8088_europc"
+            return cpu.Split('_')[0] is not ("8088" or "80c88" or "8086" or "80188" or "80186" or "necv20" or "necv30");
+        }
     }
 
     /// <summary>
