@@ -3,6 +3,7 @@
 The libary is combinded with https://github.com/adamhathcock/sharpcompress
 Which again uses ZstdSharp.Port: https://github.com/oleg-st/ZstdSharp
  Also Mit lisenced
+Sharpcompress' XZ code is in turn based on XZ.NET: https://github.com/sambott/XZ.NET (Mit lisenced)
 
 Note, someone has already solved the problem of adding more decompression methods:
  - https://github.com/LTRData/DiscUtils/commit/608c43d1c44e819c6e500864e2483ecb0f3f630c (Lz4)

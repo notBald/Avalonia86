@@ -1,0 +1,65 @@
+Images in Assets with an unclear or problematic license, and why.
+
+This is about whether the image can be distributed with Avalonia86. See THIRD-PARTY-NOTICES.txt for the
+credits and licenses. Checked in December 2026 by comparing the images with those in WinBox, and by
+reading the metadata stored in the files.
+
+"Computers" and "Actions" are from WinBox for 86Box by Laci bá' (GPL v3), unless noted below:
+https://github.com/86Box/WinBox-for-86Box
+
+
+When replacing an image, keep the file name. Machines that use the image will otherwise lose it.
+
+
+1. PHOTOS WITH AN UNKNOWN PHOTOGRAPHER
+
+  WinBox is GPL v3, but doesn't say where the photos are from. If they were found on the web, then the GPL
+  does not apply to them and there is no permission. Nothing in the files tells who took them.
+
+  Computers/cpq_deskpro.png       Computers/ibm_ps2_m80.png       Computers/pb_pb680.png
+  Computers/cpq_port_386.png      Computers/ibm_psvp_486.png      Computers/tandy_1000.png
+  Computers/cpq_port_II.png       Computers/ibm330.png            Computers/tandy_1000_hx.png
+  Computers/cpq_port_III.png      Computers/olivetti_m19.png      Computers/tandy_1000_sl2.png
+  Computers/cpq_portable.png      Computers/olivetti_m24.png      Computers/toshiba_t1000.png
+  Computers/cpq_pres_2240.png     Computers/pb_bora_pro.png       Computers/toshiba_t1200.png
+  Computers/cpq_pres_4500.png     Computers/pb_pb410.png
+  Computers/ibm_at.png            Computers/pb_pb640.png
+  Computers/ibm_pcjr.png
+  Computers/ibm_ps2_m70.png
+
+  Note that ibm_at.png is the default image for new machines (AppSettings.DefaultIcon).
+
+
+2. ICONS FROM FORGOTTEN ICON LIBRARIES
+
+  From free icon libraries downloaded more than ten years ago.
+
+  Mix/conf.png     Settings in the machine menu (frmMain.axaml)
+  Mix/file.png     Folder in the machine menu (frmMain.axaml)
+  Mix/icon.png     Message boxes (DialogIconConverter.cs)
+  Mix/info.png     Message boxes
+  Mix/q.png        Message boxes
+  Mix/warn.png     Message boxes
+  Mix/x.png        Message boxes
+
+3. DRAWN IMAGES WITH LOGOS (LOW RISK)
+
+  The drawings themselves are from WinBox and are fine under GPL v3. However, they show the logos of
+  Windows and OS/2, and those are owned by Microsoft and IBM. It's common to use logos this way in projects
+  like this one, but no license covers it.
+
+  Computers/gen_386_nt.png        Computers/gen_at.png            Computers/gen_p6.png
+  Computers/gen_386_sb.png        Computers/gen_at2.png           Computers/gen_pII.png
+  Computers/gen_486_pci.png       Computers/gen_k6.png            Computers/welcome.png
+  Computers/gen_486_vlb.png       Computers/gen_p5.png
+
+  gen_486_pci.png and gen_p5.png are the same image.
+
+
+NO KNOWN PROBLEMS
+
+  Computers/ibm_pc_81.png   By Ruben de Rijcke, CC BY-SA 3.0. Must be credited, which it is.
+  Computers/olivetti_m21.png By Sailko, CC BY 3.0. Must be credited, which it is.
+  Computers/gen_xt.png      Drawings from WinBox (gen_xt2.png is based on Remix Icon). See 4.
+  Computers/gen_xt2.png
+  86Box-gray.*              From 86Box Manager and 86BoxManagerX (MIT)

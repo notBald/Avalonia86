@@ -143,3 +143,5 @@ chmod +x /path/to/appimagetool-x86_64.AppImage
 ## License
 
 It's released under the MIT license, so it can be freely distributed with 86Box. See the `LICENSE` file for license information and `AUTHORS` for a complete list of contributors and authors.
+
+Libraries and pictures made by others have their own licenses, see `THIRD-PARTY-NOTICES.txt`.

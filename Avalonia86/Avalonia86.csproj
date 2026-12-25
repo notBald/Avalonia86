@@ -138,6 +138,8 @@
     <Copy SourceFiles="$(ProjectDir)..\LICENSE" DestinationFolder="$(TargetDir)Resources" />
     <Message Text="Copying AUTHORS from $(ProjectDir)..\AUTHORS to $(TargetDir)Resources" Importance="high" />
     <Copy SourceFiles="$(ProjectDir)..\AUTHORS" DestinationFolder="$(TargetDir)Resources" />
+    <Message Text="Copying THIRD-PARTY-NOTICES.txt from $(ProjectDir)..\THIRD-PARTY-NOTICES.txt to $(TargetDir)Resources" Importance="high" />
+    <Copy SourceFiles="$(ProjectDir)..\THIRD-PARTY-NOTICES.txt" DestinationFolder="$(TargetDir)Resources" />
   </Target>
   <Target Name="PostPublish" AfterTargets="Publish">
     <Message Text="Copying libmessagebox.so from $(ProjectDir)Resources\Linux\libmessagebox.so to $(PublishDir)" Importance="high" />
@@ -146,6 +148,8 @@
     <Copy SourceFiles="$(ProjectDir)..\LICENSE" DestinationFolder="$(PublishDir)Resources" />
     <Message Text="Copying AUTHORS from $(ProjectDir)..\AUTHORS to $(PublishDir)Resources" Importance="high" />
     <Copy SourceFiles="$(ProjectDir)..\AUTHORS" DestinationFolder="$(PublishDir)Resources" />
+    <Message Text="Copying THIRD-PARTY-NOTICES.txt from $(ProjectDir)..\THIRD-PARTY-NOTICES.txt to $(PublishDir)Resources" Importance="high" />
+    <Copy SourceFiles="$(ProjectDir)..\THIRD-PARTY-NOTICES.txt" DestinationFolder="$(PublishDir)Resources" />
   </Target>
 
 </Project>
