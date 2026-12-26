@@ -1,6 +1,6 @@
-using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Markup.Xaml;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia86.Tools;
 
 namespace Avalonia86.DialogBox;
@@ -8,6 +8,11 @@ namespace Avalonia86.DialogBox;
 public partial class DialogWindow : Window
 {
     public DialogBoxSettings Settings { get => (DialogBoxSettings)DataContext; }
+
+    /// <summary>
+    /// "None" unless the user presses a button
+    /// </summary>
+    public DialogResult Result { get; private set; }
 
     public DialogWindow()
     {
@@ -19,25 +24,47 @@ public partial class DialogWindow : Window
         Loaded += DialogWindow_Loaded;
     }
 
-    private void DialogWindow_Loaded(object sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private void DialogWindow_Loaded(object sender, RoutedEventArgs e)
     {
         Loaded -= DialogWindow_Loaded;
-        btn1.Focus();
+
+        var btn = Settings?.IsBtn2Default == true ? btn2 : Settings?.IsBtn3Default == true ? btn3 : btn1;
+        btn.Focus();
     }
 
-    private void btn1_Click(object sender, Avalonia.Interactivity.RoutedEventArgs e)
+    protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (Settings.Buttons == DialogButtons.YesNo)
-            Close(Settings.IsChecked ? DialogResult.YesChecked : DialogResult.Yes);
-        else
-            Close(Settings.IsChecked ? DialogResult.OkChecked : DialogResult.Ok);
+        base.OnKeyDown(e);
+
+        //Same as closing the window. "No" isn't always the safe choice, so the button does not have IsCancel set.
+        if (!e.Handled && e.Key == Key.Escape)
+        {
+            e.Handled = true;
+            Close();
+        }
     }
 
-    private void btn2_Click(object sender, Avalonia.Interactivity.RoutedEventArgs e)
+    private void btn1_Click(object sender, RoutedEventArgs e)
     {
-        if (Settings.Buttons == DialogButtons.YesNo)
-            Close(DialogResult.No);
+        if (Settings.Buttons is DialogButtons.YesNo or DialogButtons.YesNoCancel)
+            Result = Settings.IsChecked ? DialogResult.YesChecked : DialogResult.Yes;
         else
-            Close(DialogResult.Cancel);
+            Result = Settings.IsChecked ? DialogResult.OkChecked : DialogResult.Ok;
+
+        Close();
+    }
+
+    private void btn2_Click(object sender, RoutedEventArgs e)
+    {
+        Result = Settings.Btn2Result;
+
+        Close();
+    }
+
+    private void btn3_Click(object sender, RoutedEventArgs e)
+    {
+        Result = DialogResult.Cancel;
+
+        Close();
     }
 }

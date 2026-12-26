@@ -3,6 +3,7 @@ using Avalonia.Threading;
 using Avalonia86.API;
 using Avalonia86.Common;
 using Avalonia86.DialogBox;
+using Avalonia86.Localization;
 using Avalonia86.Tools;
 using Avalonia86.ViewModels;
 using Avalonia86.Views;
@@ -90,9 +91,7 @@ internal static class VMCenter
         }
         catch (Exception e)
         {
-            await parent.ShowError("Could not load the virtual machine information from the " +
-                                   "registry. Make sure you have the required permissions " +
-                                   "and try again.", e);
+            await parent.ShowError(L.T("Msg.VmReadFail"), e);
             return null;
         }
     }
@@ -108,9 +107,7 @@ internal static class VMCenter
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                await ui.ShowError($@"The config file for the virtual machine ""{vm.Name}"" could" +
-                                     " not be opened. Make sure it still exists and that you have " +
-                                     "sufficient privileges to access it.", e);
+                await ui.ShowError(L.T("Msg.ConfigOpenFail", vm.Name), e);
             });
         }
     }
@@ -126,9 +123,7 @@ internal static class VMCenter
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                await ui.ShowError($@"The folder for the virtual machine ""{vm.Name}"" could" +
-                                     " not be opened. Make sure it still exists and that you have " +
-                                     "sufficient privileges to access it.", e);
+                await ui.ShowError(L.T("Msg.FolderOpenFail", vm.Name), e);
             });
         }
     }
@@ -148,9 +143,7 @@ internal static class VMCenter
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                await ui.ShowError($@"The screenshots folder for the virtual machine ""{vm.Name}"" could" +
-                                     " not be opened. Make sure you have " +
-                                     "sufficient privileges to access it.", e);
+                await ui.ShowError(L.T("Msg.ScreenshotsOpenFail", vm.Name), e);
             });
         }
     }
@@ -162,7 +155,7 @@ internal static class VMCenter
         {
             var path = Path.Combine(vm.Path, "printer");
             if (!Directory.Exists(path))
-                throw new Exception("Folder does not exist");
+                throw new Exception(L.T("Msg.FolderNotFound"));
 
             Platforms.Shell.OpenFolder(path);
         }
@@ -170,9 +163,7 @@ internal static class VMCenter
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                await ui.ShowError($@"The screenshots folder for the virtual machine ""{vm.Name}"" could" +
-                                     " not be opened. Make sure you have " +
-                                     "sufficient privileges to access it.", e);
+                await ui.ShowError(L.T("Msg.PrinterOpenFail", vm.Name), e);
             });
         }
     }
@@ -260,17 +251,12 @@ internal static class VMCenter
     // Deletes the config and nvr of selected VM
     public static async Task<bool> Wipe(VMVisual vm, Window parent)
     {
-        var result = await parent.ShowQuestion(
-            "Wiping a virtual machine deletes its configuration" +
-            " and nvr files. You'll have to reconfigure the virtual " +
-            "machine (and the BIOS if applicable).\n\n Are you sure " +
-            @$"you wish to wipe the virtual machine ""{vm.Name}""?", $"Wipe {vm.Name}", "Delete configuration and BIOS");
+        var result = await parent.ShowQuestion(L.T("Msg.WipeBody", vm.Name), L.T("Msg.WipeTitle", vm.Name), L.T("Msg.WipeSub"));
         if (result == DialogResult.Yes)
         {
             if (vm.Status != MachineStatus.STOPPED)
             {
-                await parent.ShowError($@"The virtual machine ""{vm.Name}"" is currently " +
-                                         "running and cannot be wiped.", $"{vm.Name} is running");
+                await parent.ShowError(L.T("Msg.WipeRunning", vm.Name), L.T("Msg.VmIsRunning", vm.Name));
                 return false;
             }
             try
@@ -281,11 +267,11 @@ internal static class VMCenter
                 p = Path.Combine(vm.Path, "nvr");
                 if (Directory.Exists(p))
                     Directory.Delete(p, true);
-                await parent.ShowMsg($@"The virtual machine ""{vm.Name}"" was successfully wiped.");
+                await parent.ShowMsg(L.T("Msg.WipeDone", vm.Name));
             }
             catch (Exception e)
             {
-                await parent.ShowError($@"An error occurred trying to wipe the virtual machine ""{vm.Name}"".", e);
+                await parent.ShowError(L.T("Msg.WipeFail", vm.Name), e);
             }
         }
 
@@ -298,10 +284,7 @@ internal static class VMCenter
         var vm = vis.Tag;
 
         //Ask the user to confirm
-        var result = await ui.ShowQuestion(
-            $@"Killing a virtual machine can cause data loss. " +
-            "Only do this if 86Box executable process gets stuck. Do you " +
-            @$"really wish to kill the virtual machine ""{vm.Name}""?", $"Halt {vm.Name}", "Force the machine to stop");
+        var result = await ui.ShowQuestion(L.T("Msg.KillBody", vm.Name), L.T("Msg.KillTitle", vm.Name), L.T("Msg.KillSub"));
         if (result == DialogResult.Yes)
         {
             try
@@ -319,9 +302,7 @@ internal static class VMCenter
             }
             catch (Exception e)
             {
-                await ui.ShowError($@"Could not kill 86Box.exe process for virtual " +
-                                    @"machine ""{vm.Name}"". The process may have already " +
-                                     "ended on its own or access was denied.", e, "Could not kill process");
+                await ui.ShowError(L.T("Msg.KillFail", vm.Name), e, L.T("Msg.KillFailTitle"));
             }
 
             // We need to cleanup afterwards to make sure the VM is put back into a valid state
@@ -354,7 +335,7 @@ internal static class VMCenter
         }
         catch (Exception e)
         {
-            await ui.ShowError("An error occurred trying to stop the selected virtual machine.", e);
+            await ui.ShowError(L.T("Msg.StopFail"), e);
         }
 
         w.CommitUptime(DateTime.UtcNow);
@@ -508,19 +489,17 @@ internal static class VMCenter
     {
         var r = await new DialogBoxBuilder(ui)
             .WithButtons(DialogButtons.YesNo)
-            .WithCheckbox($"Also delete {vm.Name}'s files.", !vm.IsLinked)
+            .WithCheckbox(L.T("Msg.RemoveFiles", vm.Name), !vm.IsLinked)
             .WithIcon(DialogIcon.Question)
-            .WithHeader("Remove virtual machine", $"{vm.Name} will be deleted")
-            .WithMessage("Are you sure you want to remove the"+
-                       @$" virtual machine ""{vm.Name}""?")
+            .WithHeader(L.T("Msg.RemoveTitle"), L.T("Msg.RemoveSub", vm.Name))
+            .WithMessage(L.T("Msg.RemoveBody", vm.Name))
             .ShowDialog();
 
         if (r == DialogResult.Yes || r == DialogResult.YesChecked)
         {
             if (vm.Status != MachineStatus.STOPPED)
             {
-                await ui.ShowError($@"Virtual machine ""{vm.Name}"" is currently " +
-                               "running and cannot be removed.", $"{vm.Name} is still running");
+                await ui.ShowError(L.T("Msg.RemoveRunning", vm.Name), L.T("Msg.VmIsRunning", vm.Name));
                 return;
             }
 
@@ -561,8 +540,7 @@ internal static class VMCenter
             }
             catch (Exception ex) // Catches "regkey doesn't exist" exceptions and such
             {
-                await ui.ShowError(@$"Virtual machine ""{vm_name}"" could not be removed due to " +
-                                    $"the following error:\n\n{ex.Message}", ex);
+                await ui.ShowError(L.T("Msg.RemoveFail", vm_name), ex);
                 return;
             }
 
@@ -574,30 +552,22 @@ internal static class VMCenter
                 }
                 catch (UnauthorizedAccessException e) //Files are read-only or protected by privileges
                 {
-                    await ui.ShowError("86Box Manager was unable to delete the files of this " +
-                                       "virtual machine because they are read-only or you don't " +
-                                       "have sufficient privileges to delete them.\n\nMake sure " +
-                                       "the files are free for deletion, then remove them manually.", e);
+                    await ui.ShowError(L.T("Msg.RemoveFilesDenied"), e);
                     return;
                 }
                 catch (DirectoryNotFoundException e) //Directory not found
                 {
-                    await ui.ShowError("86Box Manager was unable to delete the files of this " +
-                                            "virtual machine because they no longer exist.", e);
+                    await ui.ShowError(L.T("Msg.RemoveFilesGone"), e);
                     return;
                 }
                 catch (IOException e) //Files are in use by another process
                 {
-                    await ui.ShowError("86Box Manager was unable to delete some files of this " +
-                                            "virtual machine because they are currently in use by " +
-                                            "another process.\n\nMake sure the files are free for " +
-                                            "deletion, then remove them manually.", e);
+                    await ui.ShowError(L.T("Msg.RemoveFilesInUse"), e);
                     return;
                 }
                 catch (Exception ex) //Other exceptions
                 {
-                    await ui.ShowError($"The following error occurred while trying to remove" +
-                                            $" the files of this virtual machine:\n\n{ex.Message}", ex);
+                    await ui.ShowError(L.T("Msg.RemoveFilesFail"), ex);
                     return;
                 }
             }
@@ -866,23 +836,21 @@ internal static class VMCenter
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                await parent.ShowError("The process failed to initialize or its window " +
-                                       "handle could not be obtained.", e);
+                await parent.ShowError(L.T("Msg.StartFail"), e);
             });
         }
         catch (FileNotFoundException e)
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                await parent.ShowError("You can download 86Box from the Tools -> Update 86Box menu.", e, "Could not locate a 86Box executable.", "86Box is needed to run a VM");
+                await parent.ShowError(L.T("Msg.NoExeBody"), e, L.T("Msg.NoExeTitle"), L.T("Msg.NoExeSub"));
             });
         }
         catch (Exception ex)
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                await parent.ShowError("An error has occurred. Please provide the following " +
-                                      $"information to the developer:\n{ex.Message}\n{ex.StackTrace}", ex);
+                await parent.ShowError($"{L.T("Msg.DevError")}\n{ex.Message}\n{ex.StackTrace}", ex);
             });
         }
 
@@ -904,7 +872,7 @@ internal static class VMCenter
         {
             Dispatcher.UIThread.Post(async () =>
             {
-                await ui.ShowError("An error occurred trying to stop the selected virtual machine.", e);
+                await ui.ShowError(L.T("Msg.StopFail"), e);
             });
         }
 
@@ -966,8 +934,7 @@ internal static class VMCenter
             {
                 Dispatcher.UIThread.Post(async () =>
                 {
-                    await ui.ShowError("Cannot find 86Box executable. Make sure your " +
-                                       "settings are correct and try again.", e);
+                    await ui.ShowError(L.T("Msg.ConfigureNoExe"), e);
                 });
             }
             catch (Exception ex)
@@ -978,9 +945,7 @@ internal static class VMCenter
                 vis.Tag.Pid = -1;
                 Dispatcher.UIThread.Post(async () =>
                 {
-                    await ui.ShowError("This virtual machine could not be configured. Please " +
-                                       "provide the following information to the developer:\n" +
-                                       $"{ex.Message}\n{ex.StackTrace}", ex);
+                    await ui.ShowError($"{L.T("Msg.ConfigureFail")}\n{ex.Message}\n{ex.StackTrace}", ex);
                 });
             }
         }

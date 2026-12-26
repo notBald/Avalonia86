@@ -1,4 +1,5 @@
 ﻿using Avalonia.Threading;
+using Avalonia86.Localization;
 using Avalonia86.Models;
 using Avalonia86.ViewModels;
 using System;
@@ -52,8 +53,7 @@ public sealed class VMWatch
             Dispatcher.UIThread.Post(async () =>
             {
                 await new DialogBox.DialogBoxBuilder(null)
-                                   .WithMessage("An error has occurred. Please provide the following details" +
-                                               $" to the developer:\n{ex.Message}\n{ex.StackTrace}")
+                                   .WithMessage($"{L.T("Msg.DevError")}\n{ex.Message}\n{ex.StackTrace}")
                                    .WithIcon(DialogBox.DialogIcon.Error)
                                    .ShowDialog();
             });

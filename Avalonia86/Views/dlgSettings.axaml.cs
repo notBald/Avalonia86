@@ -22,19 +22,20 @@ namespace Avalonia86.Views;
 public partial class dlgSettings : BaseWindow
 {
     private readonly dlgSettingsModel _m;
-    private bool _cancel_or_ok;
+    private readonly UnsavedChangesGuard _guard;
 
     public dlgSettings() : base("settings")
     {
         InitializeComponent();
         BaseInit();
-        Closing += dlgSettings_FormClosing;
         Closed += dlgSettings_Closed;
 
         _m = new dlgSettingsModel();
         DataContext = _m;
 
         _m.PropertyChanged += _m_PropertyChanged;
+
+        _guard = new UnsavedChangesGuard(this, () => _m.HasChanges, SaveSettings).CloseOnEscape();
     }
 
 
@@ -77,29 +78,6 @@ public partial class dlgSettings : BaseWindow
         }
     }
 
-    private async void dlgSettings_FormClosing(object sender, WindowClosingEventArgs e)
-    {
-        if (!_m.HasChanges || _cancel_or_ok)
-            return;
-
-        e.Cancel = true;
-
-        // Unsaved changes, ask the user to confirm
-        var result = await this.ShowQuestion(
-            L.T("Msg.UnsavedChangesBody"), 
-            L.T("Msg.UnsavedChanges"));
-        if (result == DialogResult.Yes)
-        {
-            await SaveSettings();
-        }
-
-        if (result != DialogResult.None)
-        {
-            Closing -= dlgSettings_FormClosing;
-            Close();
-        }
-    }
-
     private void DataGrid_BeginningEdit(object sender, DataGridBeginningEditEventArgs e)
     {
         // We want to make the first row (index 0) not editable
@@ -116,12 +94,11 @@ public partial class dlgSettings : BaseWindow
 
     private async void btnOK_Click(object sender, RoutedEventArgs e)
     {
-        if (_m.HasChanges)
-        {
-            await SaveSettings();
-        }
-        _cancel_or_ok = true;
-        Close(DialogResult.Ok);
+        //Stays open if the settings weren't saved
+        if (_m.HasChanges && !await SaveSettings())
+            return;
+
+        _guard.Close(DialogResult.Ok);
     }
 
     private async void btnBrowse3_Click(object sender, RoutedEventArgs e)
@@ -315,11 +292,8 @@ public partial class dlgSettings : BaseWindow
     {
         if (_m.EnableLogging && string.IsNullOrWhiteSpace(_m.LogPath))
         {
-            var result = await this.ShowQuestion(
-                "Using an empty or whitespace string for the log path will " +
-                "prevent 86Box from logging anything. Are you sure you want to use" +
-                " this path?");
-            if (result == DialogResult.No)
+            var result = await this.ShowQuestion(L.T("Msg.NoLogPath"));
+            if (result != DialogResult.Yes)
             {
                 return false;
             }
@@ -406,8 +380,7 @@ public partial class dlgSettings : BaseWindow
         }
         catch (Exception ex)
         {
-            await this.ShowError("An error has occurred. Please provide the following information" +
-                                $" to the developer:\n{ex.Message}\n{ex.StackTrace}", ex);
+            await this.ShowError($"{L.T("Msg.DevError")}\n{ex.Message}\n{ex.StackTrace}", ex);
             return false;
         }
         finally
@@ -504,8 +477,7 @@ public partial class dlgSettings : BaseWindow
 
     private void btnCancel_Click(object sender, RoutedEventArgs e)
     {
-        _cancel_or_ok = true;
-        Close(DialogResult.Cancel);
+        _guard.Close(DialogResult.Cancel);
     }
 
     /// <summary>
@@ -583,8 +555,7 @@ public partial class dlgSettings : BaseWindow
                 {
                     if (exe.VMPath == m.ExePath)
                     {
-                        var r = await this.ShowQuestion(
-                            $"{m.Name} is already in the list under the name \"{exe.Name}\".\n\nDo you wish to add it anyway?", $"{m.Name} is already in the list");
+                        var r = await this.ShowQuestion(L.T("Msg.ExeInListBody", m.Name, exe.Name), L.T("Msg.ExeInListTitle", m.Name));
                         add = r == DialogResult.Yes;
                         break;
                     }
@@ -824,6 +795,7 @@ internal class dlgSettingsModel : ReactiveObject, IDisposable
                    _me.AssetDir != AssetDir ||
                    _me.IsTrayEnabled != IsTrayEnabled ||
                    _me.MinToTray != MinToTray ||
+                   _me.CloseToTray != CloseToTray ||
                    _me.MinOnStart != MinOnStart ||
                    _me.EnableLogging != EnableLogging ||
                    _me.EnableConsole != EnableConsole ||

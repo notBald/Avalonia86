@@ -7,7 +7,7 @@
 		MinWidth="250" MinHeight="50"
         x:Class="Avalonia86.DialogBox.DialogWindow"
 		x:DataType="db:DialogBoxSettings"
-        Title="{Binding Title, TargetNullValue='Information'}" SizeToContent="WidthAndHeight"
+        Title="{Binding Title}" SizeToContent="WidthAndHeight"
 		>
 	<Design.DataContext>
 		<db:DialogBoxSettings/>
@@ -49,29 +49,40 @@
 				<StackPanel>
 					<TextBlock FontSize="18.6" Foreground="{DynamicResource BannerForground}" 
 							   FontWeight="Bold" Margin="0, 5, 0, 0" TextTrimming="CharacterEllipsis"
-							   Text="{Binding Header, TargetNullValue='Main header'}" />
+							   MaxWidth="500" HorizontalAlignment="Left"
+							   Text="{Binding Header}" />
 					<TextBlock FontSize="14.6" Foreground="{DynamicResource BannerForground}" 
 							   TextTrimming="CharacterEllipsis" 
-							   Text="{Binding Subheader, TargetNullValue=''}"/>
+							   MaxWidth="500" HorizontalAlignment="Left"
+							   Text="{Binding Subheader}"/>
 				</StackPanel>
 			</DockPanel>
 		</Border>
 		<Grid DockPanel.Dock="Bottom" Margin="10" ColumnDefinitions="Auto, *, Auto">
-			<CheckBox Grid.Column="0" IsChecked="{Binding IsChecked}" Content="{Binding Checkbox}"
+			<CheckBox Grid.Column="0" Margin="0, 0, 15, 0" IsChecked="{Binding IsChecked}" Content="{Binding Checkbox}"
 					  IsVisible="{Binding Checkbox, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 			<StackPanel Grid.Column="2"
 				Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
-				<Button Width="60" Content="{Binding Btn1, TargetNullValue='OK'}" IsDefault="True" 
+				<Button MinWidth="60" HorizontalContentAlignment="Center" Content="{Binding Btn1}" IsDefault="{Binding IsBtn1Default}" 
 						Click="btn1_Click" Name="btn1" />
-				<Button Width="60" Content="{Binding Btn2, TargetNullValue='Cancel'}" IsVisible="{Binding ShowBtn2}" IsCancel="True" 
-						Click="btn2_Click" />
+				<Button MinWidth="60" HorizontalContentAlignment="Center" Content="{Binding Btn2}" IsVisible="{Binding ShowBtn2}" IsDefault="{Binding IsBtn2Default}"
+						Click="btn2_Click" Name="btn2" />
+				<Button MinWidth="60" HorizontalContentAlignment="Center" Content="{Binding Btn3}" IsVisible="{Binding ShowBtn3}" IsDefault="{Binding IsBtn3Default}"
+						Click="btn3_Click" Name="btn3" />
 			</StackPanel>
 		</Grid>
 		<Border BorderThickness="{Binding Border}" BorderBrush="{DynamicResource main_BorderBrush}" Margin="0, 1">
+			<!-- There's a max size as the window grows to fit the text. It's selectable so that errors can be copied. -->
 			<DockPanel Margin="7">
-				<TextBlock Margin="25" Text="{Binding Message}" 
-						   TextWrapping="Wrap" TextTrimming="CharacterEllipsis" 
-						   VerticalAlignment="Center" TextAlignment="Left" HorizontalAlignment="Center" />
+				<Image Source="{Binding Icon, Converter={StaticResource IconConv}}" IsVisible="{Binding !Banner}"
+					   Width="48" Height="48" Margin="15, 15, 0, 15" DockPanel.Dock="Left" VerticalAlignment="Top"
+					   RenderOptions.BitmapInterpolationMode="HighQuality"
+					   IsHitTestVisible="False" />
+				<ScrollViewer MaxHeight="400" HorizontalScrollBarVisibility="Disabled">
+					<SelectableTextBlock Margin="25" Text="{Binding Message}" 
+							   TextWrapping="Wrap" MaxWidth="500"
+							   VerticalAlignment="Center" TextAlignment="Left" HorizontalAlignment="Center" />
+				</ScrollViewer>
 			</DockPanel>
 		</Border>
 	</DockPanel>

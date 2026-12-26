@@ -187,7 +187,7 @@ public partial class dlgAddVM : BaseWindow
         }
         catch (Exception ex)
         {
-            await DialogBox.DialogBox.ShowError(Owner as Window, $@"An error occured: "+ex.Message, ex, "Failure");
+            await DialogBox.DialogBox.ShowError(Owner as Window, L.T("Msg.ErrorOccurred"), ex, L.T("Msg.Failure"));
         }
     }
 
@@ -242,13 +242,11 @@ public partial class dlgAddVM : BaseWindow
         else
             w = this;
 
-        string got_imp = $"Imported {got_imported} virtual machine" + (got_imported == 1 ? "" : "s");
-
-        string was_imp = "";
+        var message = L.T("Msg.ImportCount", got_imported);
         if (was_imported > 0)
-            was_imp = (was_imported == 0) ? "" : $@" , {was_imported} machine" + (was_imported == 1 ? " was" : "s were") + " already importet.";
+            message += "\n" + L.T("Msg.ImportCountKnown", was_imported);
 
-        await DialogBox.DialogBox.ShowMsg(w, got_imp + was_imp, "Success");
+        await DialogBox.DialogBox.ShowMsg(w, message, L.T("Msg.ImportSuccess"));
 
         Close(DialogResult.Ok);
 

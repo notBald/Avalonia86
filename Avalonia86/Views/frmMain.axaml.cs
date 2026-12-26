@@ -653,13 +653,11 @@ public partial class frmMain : BaseWindow
 
             Platforms.Shell.CreateShortcut(shortcutAddress, vmName, shortcutDesc, startupPath);
 
-            await this.ShowMsg($@"A desktop shortcut for the virtual machine ""{vm.Name}"" " +
-                                    "was successfully created.");
+            await this.ShowMsg(L.T("Msg.ShortcutDone", vm.Name));
         }
-        catch
+        catch (Exception ex)
         {
-            await this.ShowError($@"A desktop shortcut for the virtual machine ""{vm.Name}"" could" +
-                                   " not be created.");
+            await this.ShowError(L.T("Msg.ShortcutFail", vm.Name), ex);
         }
     }
 

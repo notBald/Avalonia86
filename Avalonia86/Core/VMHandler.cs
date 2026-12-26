@@ -1,6 +1,7 @@
 ﻿using Avalonia.Threading;
 using Avalonia86.API;
 using Avalonia86.DialogBox;
+using Avalonia86.Localization;
 using Avalonia86.ViewModels;
 using System;
 
@@ -189,8 +190,7 @@ internal sealed class VMHandler : IMessageReceiver
             {
                 Dispatcher.UIThread.Post(async () =>
                 {
-                    await ui.ShowError($@"The virtual machine ""{vmName}"" is already running.",
-                                         "Virtual machine already running");
+                    await ui.ShowError(L.T("Msg.VmAlreadyRunningBody", vmName), L.T("Msg.VmAlreadyRunning"));
                 });
             }
             else
@@ -204,9 +204,7 @@ internal sealed class VMHandler : IMessageReceiver
 
         Dispatcher.UIThread.Post(async () =>
         {
-            await ui.ShowError($@"The virtual machine ""{vmName}"" could not be found. " +
-                   "It may have been removed or the specified name is incorrect.", 
-                   "Virtual machine not found");
+            await ui.ShowError(L.T("Msg.VmNotFoundBody", vmName), L.T("Msg.VmNotFound"));
         });
     }
 }

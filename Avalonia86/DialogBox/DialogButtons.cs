@@ -4,5 +4,6 @@ public enum DialogButtons
 {
     Ok,
     OkCancel,
-    YesNo
+    YesNo,
+    YesNoCancel
 }

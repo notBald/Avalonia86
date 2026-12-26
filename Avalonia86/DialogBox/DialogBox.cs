@@ -1,8 +1,5 @@
 ﻿using System;
-using System.Collections.Generic;
-using Avalonia;
 using Avalonia.Controls;
-using System.Text;
 using System.Threading.Tasks;
 
 namespace Avalonia86.DialogBox;

@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
 using Avalonia86.DialogBox;
+using Avalonia86.Localization;
 using System;
 using System.Diagnostics.CodeAnalysis;
 using System.Threading.Tasks;
@@ -42,7 +43,7 @@ internal static class Dialogs
             Uri.TryCreate("file://" + Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), UriKind.Absolute, out uri);
             if (uri == null)
             {
-                await parent.ShowError("Failed to open file dialog.");
+                await parent.ShowError(L.T("Msg.FileDlgFail"));
                 //We let the exception happen further down
             }
         }

@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Threading.Tasks;
 
 namespace Avalonia86.Views;
 
@@ -20,6 +21,7 @@ public partial class dlgEditVM : BaseWindow
     /// </summary>
     private VMVisual _vm;
     private readonly dlgEditModel _m;
+    private readonly UnsavedChangesGuard _guard;
 
     internal VMVisual VM { get { return _vm; } set { _vm = value; } }
 
@@ -34,6 +36,8 @@ public partial class dlgEditVM : BaseWindow
 
         //Windows 10 workarround
         NativeMSG.SetDarkMode(this);
+
+        _guard = new UnsavedChangesGuard(this, () => _m.HasChanges, Save).CloseOnEscape();
     }
 
     private void DlgEditVM_Loaded(object sender, RoutedEventArgs e)
@@ -80,6 +84,12 @@ public partial class dlgEditVM : BaseWindow
 
     private async void btnApply_Click(object sender, RoutedEventArgs e)
     {
+        if (await Save())
+            _guard.Close(DialogResult.Ok);
+    }
+
+    private async Task<bool> Save()
+    {
         var dc = DataContext as dlgEditModel;
 
         try
@@ -89,17 +99,18 @@ public partial class dlgEditVM : BaseWindow
         catch (Exception ex)
         {
             await this.ShowError(string.Format(L.T("Msg.EditFail"), ex.Message), ex);
+            return false;
         }
 
         //await Dialogs.ShowMessageBox($@"Virtual machine ""{name}"" was successfully modified.",
         //    MessageType.Info, parent, ButtonsType.Ok, "Success");
 
-        Close(DialogResult.Ok);
+        return true;
     }
 
     private void btnCancel_Click(object sender, RoutedEventArgs e)
     {
-        Close(DialogResult.Cancel);
+        _guard.Close(DialogResult.Cancel);
     }
 }
 

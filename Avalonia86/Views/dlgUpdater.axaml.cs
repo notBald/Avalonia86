@@ -43,6 +43,12 @@ public partial class dlgUpdater : BaseWindow
             Loaded += DlgUpdater_Loaded;
         Closed += DlgUpdater_Closed;
 
+        new UnsavedChangesGuard(this, () => _m.HasChanges, () =>
+        {
+            SaveSettings();
+            return Task.FromResult(true);
+        });
+
         _m.UpdateLog.CollectionChanged += UpdateLog_CollectionChanged;
     }
 
@@ -139,6 +145,7 @@ public partial class dlgUpdater : BaseWindow
             .WithMessage(message)
             .WithIcon(DialogIcon.Warning)
             .WithButtons(DialogButtons.YesNo)
+            .WithDefaultButton(DialogResult.No)
             .ShowDialog();
 
         return result == DialogResult.Yes;
@@ -172,7 +179,9 @@ public partial class dlgUpdater : BaseWindow
         Close(DialogResult.Cancel);
     }
 
-    private void btnSave_Click(object sender, RoutedEventArgs e)
+    private void btnSave_Click(object sender, RoutedEventArgs e) => SaveSettings();
+
+    private void SaveSettings()
     {
         var s = AppSettings.Settings;
         using (var t = s.BeginTransaction())

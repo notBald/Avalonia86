@@ -45,7 +45,7 @@ namespace Avalonia86.DialogBox
                 string assemblyName = Assembly.GetEntryAssembly().GetName().Name;
                 var uri = new Uri($"avares://{assemblyName}/Assets/{rawUri}");
 
-                var asset = AssetLoader.Open(uri);
+                using var asset = AssetLoader.Open(uri);
                 if (asset != null)
                     return new Bitmap(asset);
             }

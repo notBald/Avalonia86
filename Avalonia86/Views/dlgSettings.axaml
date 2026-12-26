@@ -62,7 +62,7 @@
 				<Button Content="{DynamicResource Dlg.OK}" IsEnabled="{Binding HasChanges}"
 						HorizontalAlignment="Stretch" VerticalAlignment="Center"
 						IsDefault="True" Click="btnOK_Click"/>
-				<Button Content="{DynamicResource Dlg.Cancel}" IsCancel="True"
+				<Button Content="{DynamicResource Dlg.Cancel}"
 						HorizontalAlignment="Stretch" VerticalAlignment="Center"
 						Click="btnCancel_Click"/>
 				<Button Content="{DynamicResource Dlg.Apply}" IsEnabled="{Binding HasChanges}"

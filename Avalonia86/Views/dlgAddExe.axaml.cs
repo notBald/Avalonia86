@@ -93,7 +93,7 @@ public partial class dlgAddExe : Window
                 var res = await this.ShowQuestion(L.T("Msg.FileNotExecutable"), 
                                                  string.Format(L.T("Msg.FileNotProgram"), name));
 
-                if (res == DialogResult.No)
+                if (res != DialogResult.Yes)
                     file_name = null;
             }
 
