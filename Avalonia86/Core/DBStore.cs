@@ -134,7 +134,7 @@ internal sealed class DBStore
             foreach (var path in paths)
             {
                 //Note, we throw exceptions here because the UI has not been initialized yet, so we depend on the caller to show a message box with the error.
-                //      on Windows this is done with the built in MessageBox. On Linux a c libary is used that hopfully works. On Mac, no message is displayed.
+                //      on Windows this is done with the built in MessageBox. See NativeMSG for how it's done on Linux and Mac.
 
                 var result = TryOpenDB(path, out con);
                 if (result == DBTestResult.Ok)
