@@ -73,11 +73,16 @@ Avalonia86 uses the X11 backend on Linux. On Wayland compositors, it runs throug
 
 ![Install .Net](/images/win_1.png?raw=true)
 
-You may have to install .net 9.0. In that case, you will get a message like the one above.
+You may have to install .NET 6.0. In that case, you will get a message like the one above. If the link in the message doesn't work, you can get it [here](https://dotnet.microsoft.com/en-us/download/dotnet/6.0). You only need the runtime, not the SDK. Newer versions of .NET will not work.
 
-### If .Net 9.0 fails on Windows 10
+### Windows 7 and 8.1
 
-[KB5058379](https://support.microsoft.com/en-us/topic/may-13-2025-kb5058379-os-builds-19044-5854-and-19045-5854-0a30e9ee-5038-45dd-a5d7-70a8813a5e39) is required for .NET 9.0 to function properly. If you're using Windows 10 without this update you can either the Windows 7 release of Avalonia86 or to follow [this guide](https://www.reddit.com/r/WindowsLTSC/comments/1klhp4e/comment/mst7tjf/) to install the update.
+Avalonia86 runs on Windows 7 (Service Pack 1) and newer. On these older versions of Windows, .NET 6.0 also needs:
+
+- Microsoft Visual C++ 2015-2019 Redistributable
+- The update KB3063858 (only Windows 7)
+
+You will find links to both [here](https://learn.microsoft.com/en-us/dotnet/core/install/windows).
 
 ## Using on Linux
 
@@ -127,7 +132,7 @@ dotnet publish Avalonia86 -r linux-x64 -f net10.0 -c Release --self-contained tr
 dotnet publish Avalonia86 -r osx-arm64 -f net6.0 -c Release --self-contained true
 ```
 
-Or use `build.sh` on Linux to make the release packages. It builds for Linux, and asks if you want to build for Windows and Mac too. Those need .NET 6 to be installed.
+Or use `build.sh` on Linux to make the release packages. It builds for Linux, and asks if you want to build for Windows and Mac too. Those use the publish profiles, so they need .NET 6 to be installed.
 
 ### Building AppImage
 
