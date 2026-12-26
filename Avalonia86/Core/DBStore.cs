@@ -248,12 +248,13 @@ internal sealed class DBStore
             var version = Assembly.GetExecutingAssembly().GetName().Version;
             if (current_minor != -1)
             {
-                using var cmd = NewCommand($"UPDATE FileInfo SET Updater = '{AppName} {version.Major}.{version.Minor}.{version.Build}', Version = 3.0", db);
+   
+                using var cmd = NewCommand($"UPDATE FileInfo SET Updater = '{AppName} {version.Major}.{version.Minor}.{version.Build}', Version = {CUR_MAJOR_DB_VER}.0", db);
                 cmd.ExecuteNonQuery();
             }
             else
             {
-                using var cmd = NewCommand($"INSERT INTO FileInfo(Creator, Version) VALUES('{AppName} {version.Major}.{version.Minor}.{version.Build}', 3.0)", db);
+                using var cmd = NewCommand($"INSERT INTO FileInfo(Creator, Version) VALUES('{AppName} {version.Major}.{version.Minor}.{version.Build}', {CUR_MAJOR_DB_VER}.0)", db);
                 cmd.ExecuteNonQuery();
             }
 
