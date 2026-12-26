@@ -54,7 +54,7 @@ publish_zip() {
 
   # zip adds to existing files, so remove the old one
   rm -f "pub/$3"
-  (cd dist && zip -q -r "../pub/$3" "$2")
+  (cd "dist/$2" && zip -q -r "../../pub/$3" .)
 }
 
 # Builds a self contained AppImage. (net10.0 with native Wayland support)
