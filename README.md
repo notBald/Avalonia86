@@ -127,7 +127,7 @@ dotnet publish Avalonia86 -r linux-x64 -f net10.0 -c Release --self-contained tr
 dotnet publish Avalonia86 -r osx-arm64 -f net6.0 -c Release --self-contained true
 ```
 
-Or use `build.sh` to build all platforms at once.
+Or use `build.sh` on Linux to make the release packages. It builds for Linux, and asks if you want to build for Windows and Mac too. Those need .NET 6 to be installed.
 
 ### Building AppImage
 
