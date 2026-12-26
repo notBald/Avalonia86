@@ -42,7 +42,8 @@ internal static class NativeMSG
                 var hwnd = w.TryGetPlatformHandle();
                 if ((hwnd.Handle is { } handle))
                 {
-                    int useImmersiveDarkMode = (App.Current.RequestedThemeVariant == ThemeVariant.Dark) ? 1 : 0;
+                    //The requested theme can be "Default", which means to use the same theme as Windows. The actual theme is always light or dark.
+                    int useImmersiveDarkMode = (App.Current.ActualThemeVariant == ThemeVariant.Dark) ? 1 : 0;
                     DwmSetWindowAttribute(handle, attrib, [ useImmersiveDarkMode ], sizeof(int));
                 }
             }

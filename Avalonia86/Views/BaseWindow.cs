@@ -124,7 +124,7 @@ public abstract class BaseWindow : Window
 
     private void Current_PropertyChanged(object sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (e.Property.Name == nameof(App.RequestedThemeVariant))
+        if (e.Property.Name == nameof(App.ActualThemeVariant))
         {
             NativeMSG.SetDarkMode(this);
         }
