@@ -44,11 +44,12 @@
   <ItemGroup Condition="'$(Configuration)'=='Debug-MSDB' Or '$(Configuration)'=='Release-MSDB'">
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
   </ItemGroup>
-
-  <ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='Release'">
-    <PackageReference Include="System.Data.SQLite.Core" Version="1.0.119" />
-  </ItemGroup>
-
+	
+	<ItemGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='Release'">
+		<PackageReference Include="SourceGear.sqlite3" Version="3.55.0" />
+		<PackageReference Include="System.Data.SQLite" Version="2.0.5" />
+	</ItemGroup>
+	
   <ItemGroup>
     <AvaloniaXaml Remove="Models\**" />
     <Compile Remove="Models\**" />

@@ -335,15 +335,13 @@ internal sealed class DBStore
 #if MSDB
                 db = new SQLiteConnection("Data Source=" + path);
 #else
-                db = new SQLiteConnection("URI=file:" + path);
-                db.ParseViaFramework = true;
+                db = new SQLiteConnection(new SQLiteConnectionStringBuilder { DataSource = path }.ConnectionString);
 #endif
                 db.Open();
 
                 try
                 {
-#if MSDB
-                    //MS has this setting on by default, which is a problem when creating the database.
+                    //SQLite has this setting on by default, which is a problem when creating the database.
                     //Also, it can only be turned off outside a transaction, so we can't sneak these
                     //commands into the db script.
                     using (var cmd = db.CreateCommand())
@@ -351,7 +349,8 @@ internal sealed class DBStore
                         cmd.CommandText = "PRAGMA foreign_keys = OFF";
                         cmd.ExecuteNonQuery();
                     }
-#else
+
+#if !MSDB
                     if (!db.IsReadOnly(null))
 #endif
                     {
