@@ -12,6 +12,7 @@ using SQLiteConnection = Microsoft.Data.Sqlite.SqliteConnection;
 using SQLiteCommand = Microsoft.Data.Sqlite.SqliteCommand;
 using SQLiteDataReader = Microsoft.Data.Sqlite.SqliteDataReader;
 using SQLiteTransaction = Microsoft.Data.Sqlite.SqliteTransaction;
+using SQLiteException = Microsoft.Data.Sqlite.SqliteException;
 #else
 using System.Data.SQLite;
 #endif
@@ -42,6 +43,12 @@ internal sealed class DBStore
     /// </summary>
     const int CUR_MAJOR_DB_VER = 5;
 
+    /// <summary>
+    /// All tables that must be in the database. Update this list when adding, removing or renaming a table.
+    /// </summary>
+    private static readonly string[] REQUIRED_TABLES =
+        ["FileInfo", "Windows", "AppSettings", "VMs", "VMSettings", "Tag", "TagAttachment", "Executables"];
+
     #region Static fields
 
 #if MSDB
@@ -58,6 +65,11 @@ internal sealed class DBStore
 
     public static bool HasDatabase => _db != null;
     public static bool InMemDB => _in_memeory_db;
+
+    /// <summary>
+    /// If the database was corrupted, this is where the corrupted file was moved to. Null if there was nothing wrong.
+    /// </summary>
+    public static string CorruptDBPath { get; private set; }
 
     static DBStore()
     {
@@ -146,18 +158,9 @@ internal sealed class DBStore
                 }
                 else if (result == DBTestResult.Corrupted)
                 {
-                    // We detected a corrupted database file. What to do? Deleting it is likely what the user wants,
-                    // but silently deleting the corrupted file is not ideal. 
-                    //
-                    // Suggested better approach (not implemented):
-                    //  - Initialize an in-memory database so the app/UI can start normally,
-                    //    then pop up a question on what to do once the app has started.
-                    //  - Go ahead and delete the corrupted file, but inform the user about it
-                    //    after the app has started. Perpahs suggest using the import feature
-                    //    to get the VMs back. 
-                    //
-                    // TODO: Figure this out
-                    try { File.Delete(path); }
+                    // We move the file out of the way instead of deleting it, as it may be possible to rescue
+                    // data from it. The user is told about it when the main window opens.
+                    try { CorruptDBPath = MoveCorruptDB(path); }
                     catch
                     {
                         throw new Exception($"Settings database at {path} is corrupted. Try to delete the file.");
@@ -165,6 +168,12 @@ internal sealed class DBStore
 
                     // We drop to the next step, which will try to create a new database
                     break;
+                }
+                else if (File.Exists(path))
+                {
+                    //There is a database, but we can't use it. It may be in use by another program, or the upgrade failed.
+                    //If we go on, the user will get an empty database and think that all the machines are gone.
+                    throw new Exception($"Can't open the settings database at {path}. It may be in use by another program, or it could not be upgraded.");
                 }
             }
 
@@ -199,7 +208,31 @@ internal sealed class DBStore
         return con;
     }
 
+    /// <summary>
+    /// Creates or upgrades the database.
+    /// </summary>
+    /// <remarks>It's done in a transaction, so if something fails, the database is left as it was.</remarks>
     private static bool InitDB(SQLiteConnection db, int current_minor = -1)
+    {
+        using var t = db.BeginTransaction();
+
+#if MSDB
+        _current_transaction = t;
+        try
+        {
+#endif
+            if (!RunScripts(db, current_minor))
+                return false; //<-- Disposing the transaction undoes the changes.
+
+            t.Commit();
+            return true;
+#if MSDB
+        }
+        finally { _current_transaction = null; }
+#endif
+    }
+
+    private static bool RunScripts(SQLiteConnection db, int current_minor)
     {
         const string SCRIPT_DIV = "--§";
         const string SCRIPT_VERSION = SCRIPT_DIV + "Version";
@@ -293,14 +326,17 @@ internal sealed class DBStore
 
     private static bool TryCreateDB(string path, string folder, out SQLiteConnection db)
     {
+        bool created = false;
+        db = null;
+
         try
         {
             if (folder != null)
                 Directory.CreateDirectory(folder);
 
-            //Creates an empty file
-            var r = File.Create(path);
-            r.Close();
+            //Creates an empty file. Note that "CreateNew" fails if there already is a file, so we never overwrite a database.
+            using (new FileStream(path, FileMode.CreateNew)) { }
+            created = true;
 
             if (TryOpenDB(path, out db, false) == DBTestResult.Ok && InitDB(db))
             {
@@ -310,8 +346,52 @@ internal sealed class DBStore
         }
         catch { }
 
-        db = null;
+        CloseDB(ref db);
+
+        //Don't leave an empty file behind.
+        if (created)
+        {
+            try { File.Delete(path); }
+            catch { }
+        }
+
         return false;
+    }
+
+    /// <summary>
+    /// Renames the file to "[name].corrupt", or "[name].corrupt2" and so on if there already is one.
+    /// </summary>
+    /// <returns>The new path</returns>
+    private static string MoveCorruptDB(string path)
+    {
+        string dest = path + ".corrupt";
+        for (int c = 2; File.Exists(dest); c++)
+            dest = path + ".corrupt" + c;
+
+        File.Move(path, dest);
+
+        return dest;
+    }
+
+    /// <summary>
+    /// Closes the database and lets go of the file, so that it can be moved or deleted.
+    /// </summary>
+    private static void CloseDB(ref SQLiteConnection db)
+    {
+        if (db == null)
+            return;
+
+        try
+        {
+            db.Close();
+
+            //Microsoft's library keeps the file open for reuse, even after "Close".
+            SQLiteConnection.ClearPool(db);
+            db.Dispose();
+        }
+        catch { }
+
+        db = null;
     }
 
     private static string CreateDefaultDB(string script = "/CreateDB.sql")
@@ -327,6 +407,9 @@ internal sealed class DBStore
 
     private static DBTestResult TryOpenDB(string path, out SQLiteConnection db, bool test_db = true)
     {
+        var result = DBTestResult.OtherError;
+        db = null;
+
         try
         {
             if (File.Exists(path))
@@ -336,93 +419,103 @@ internal sealed class DBStore
                 db = new SQLiteConnection("Data Source=" + path);
 #else
                 db = new SQLiteConnection(new SQLiteConnectionStringBuilder { DataSource = path }.ConnectionString);
+                db.ParseViaFramework = true; //<-- Without this, network paths (\\server\share) lose a backslash.
 #endif
                 db.Open();
 
-                try
+                //Both libraries come with a build of SQLite that has this setting on by default, which is a problem
+                //when creating the database. Also, it can only be turned off outside a transaction, so we can't sneak
+                //these commands into the db script.
+                using (var cmd = db.CreateCommand())
                 {
-                    //SQLite has this setting on by default, which is a problem when creating the database.
-                    //Also, it can only be turned off outside a transaction, so we can't sneak these
-                    //commands into the db script.
-                    using (var cmd = db.CreateCommand())
-                    {
-                        cmd.CommandText = "PRAGMA foreign_keys = OFF";
-                        cmd.ExecuteNonQuery();
-                    }
+                    cmd.CommandText = "PRAGMA foreign_keys = OFF";
+                    cmd.ExecuteNonQuery();
+                }
 
 #if !MSDB
-                    if (!db.IsReadOnly(null))
+                if (!db.IsReadOnly(null))
 #endif
+                {
+                    result = test_db ? TestDB(db) : DBTestResult.Ok;
+
+                    //First version of the DB, does not have the "Minor" column.
+                    if (test_db && result == DBTestResult.Ok && GetDBVersion(db) < CUR_MINOR_DB_VER)
                     {
-                        if (test_db)
-                        {
-                            //SQLite databases can be corrupted, here we used a built-in command to check if the database is ok.
-                            using (var check = NewCommand(@"PRAGMA integrity_check", db))
-                            using (var r = check.ExecuteReader())
-                            {
-                                if (!r.Read() || r.GetString(0) != "ok")
-                                    return DBTestResult.Corrupted;
-                            }
-
-                            //We also check if the version number is correct, to avoid opening a database from a newer version of the app.
-
-                            var fetch = NewCommand(@"select Version from FileInfo", db);
-
-                            float major;
-                            using (fetch)
-                            using (var r = fetch.ExecuteReader())
-                            {
-                                if (!r.Read())
-                                    return DBTestResult.OtherError;
-                                major = r.GetFloat("Version");
-
-                                if (major > CUR_MAJOR_DB_VER)
-                                    return DBTestResult.TooNew;
-                            }
-
-                            //First version of the DB, does not have the "Minor" column.
-                            if (GetDBVersion(db) < CUR_MINOR_DB_VER)
-                            {
-                                //We got to upgrade.
-#if MSDB
-                                using (var t = db.BeginTransaction())
-                                {
-                                    _current_transaction = t;
-                                    if (!InitDB(db, GetDBVersion(db)))
-                                    {
-                                        t.Rollback();
-                                        throw new Exception("DB create failed.");
-                                    }
-                                    t.Commit();
-                                }
-                                _current_transaction = null;
-#else
-                                using (var t = db.BeginTransaction())
-                                {
-                                    if (!InitDB(db, GetDBVersion(db)))
-                                    {
-                                        t.Rollback();
-                                        throw new Exception("DB create failed.");
-                                    }
-                                    t.Commit();
-                                }
-#endif
-                            }
-                        }
-                        
-                        //Message.Log("Fetching settings storing at: " + path);
-                        return DBTestResult.Ok;
+                        //We got to upgrade.
+                        if (!InitDB(db, GetDBVersion(db)))
+                            result = DBTestResult.OtherError;
                     }
-                }
-                catch { }
 
-                db.Close();
+                    //Message.Log("Fetching settings storing at: " + path);
+                    if (result == DBTestResult.Ok)
+                        return result;
+                }
             }
         }
-        catch { }
+        catch { result = DBTestResult.OtherError; }
 
-        db = null;
-        return DBTestResult.OtherError;
+        CloseDB(ref db);
+        return result;
+    }
+
+    /// <summary>
+    /// Checks that the file isn't damaged, that it's a complete Avalonia86 database, and that it isn't from a newer
+    /// version of the app.
+    /// </summary>
+    private static DBTestResult TestDB(SQLiteConnection db)
+    {
+        try
+        {
+            //SQLite databases can be corrupted, here we used a built-in command to check if the database is ok. Note that
+            //it only knows about damage to the file itself. It has no idea about what tables and data should be there.
+            using (var check = NewCommand("PRAGMA integrity_check", db))
+            using (var r = check.ExecuteReader())
+            {
+                if (!r.Read() || r.GetString(0) != "ok")
+                    return DBTestResult.Corrupted;
+            }
+
+            //We also check if the version number is correct, to avoid opening a database from a newer version of the app.
+            using (var fetch = NewCommand("select Version from FileInfo", db))
+            using (var r = fetch.ExecuteReader())
+            {
+                //The version number is the last thing we write when creating a database. If it's missing, then the database
+                //was never completed.
+                if (!r.Read())
+                    return DBTestResult.Corrupted;
+
+                if (r.GetFloat(0) > CUR_MAJOR_DB_VER)
+                    return DBTestResult.TooNew;
+            }
+
+            //Older databases don't have all the tables, they get them when upgraded.
+            if (GetDBVersion(db) >= CUR_MINOR_DB_VER)
+            {
+                var names = string.Join("','", REQUIRED_TABLES);
+                using (var count = NewCommand($"select count(*) from sqlite_master where type = 'table' and name in ('{names}')", db))
+                {
+                    if (Convert.ToInt32(count.ExecuteScalar()) != REQUIRED_TABLES.Length)
+                        return DBTestResult.Corrupted;
+                }
+            }
+
+            return DBTestResult.Ok;
+        }
+        catch (SQLiteException e)
+        {
+            //When the damage is bad enough we get an exception instead of an answer. Everything else, such as the
+            //database being locked by another program, doesn't mean that it's corrupted.
+            const int SQLITE_ERROR = 1;    //<-- The "FileInfo" table is missing
+            const int SQLITE_CORRUPT = 11;
+            const int SQLITE_NOTADB = 26;
+
+#if MSDB
+            int code = e.SqliteErrorCode;
+#else
+            int code = (int)e.ResultCode & 0xFF;
+#endif
+            return code is SQLITE_ERROR or SQLITE_CORRUPT or SQLITE_NOTADB ? DBTestResult.Corrupted : DBTestResult.OtherError;
+        }
     }
 
     internal static void UpdateWindow(string id, double top, double left, double height, double width, bool maximized)

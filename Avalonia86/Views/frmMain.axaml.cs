@@ -262,6 +262,9 @@ public partial class frmMain : BaseWindow
         hWndHex = $"{handle.ToInt64():X}";
         hWndHex = hWndHex.PadLeft(16, '0');
 
+        if (DBStore.CorruptDBPath != null)
+            await this.ShowWarning(L.T("Msg.DbCorruptBody", DBStore.CorruptDBPath), L.T("Msg.DbCorrupt"));
+
         //Check if command line arguments for starting a VM are OK
         if (Program.GetVmArg(Program.Args, out var invVmName))
         {
