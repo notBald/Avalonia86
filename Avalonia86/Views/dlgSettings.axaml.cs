@@ -6,7 +6,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using DynamicData;
-using ReactiveUI;
+using Avalonia86.ViewModels;
 using System;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -655,7 +655,7 @@ public partial class dlgSettings : BaseWindow
     }
 }
 
-internal class dlgSettingsModel : ReactiveObject, IDisposable
+internal class dlgSettingsModel : ModelBase, IDisposable
 {
     private string _exe_dir, _exe_path, _cfg_dir, _rom_dir, _asset_dir;
     private bool _min_start, _min_tray, _close_tray;
@@ -1090,7 +1090,7 @@ internal class dlgSettingsModel : ReactiveObject, IDisposable
         this.RaisePropertyChanged(nameof(HasChanges));
     }
 
-    public class ExeEntery : ReactiveObject
+    public class ExeEntery : ModelBase
     {
         private readonly dlgSettingsModel _model;
 

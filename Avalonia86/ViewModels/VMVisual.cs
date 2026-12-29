@@ -3,7 +3,6 @@ using Avalonia.Threading;
 using Avalonia86.Core;
 using Avalonia86.Models;
 using Avalonia86.Tools;
-using ReactiveUI;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,7 +12,7 @@ using System.Threading.Tasks;
 
 namespace Avalonia86.ViewModels;
 
-internal sealed class VMVisual : ReactiveObject
+internal sealed class VMVisual : ModelBase
 {
     private readonly VM _vm;
     private readonly AppSettings _s;

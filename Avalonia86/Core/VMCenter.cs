@@ -8,7 +8,6 @@ using Avalonia86.Tools;
 using Avalonia86.ViewModels;
 using Avalonia86.Views;
 using Avalonia86.Xplat;
-using ReactiveUI;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

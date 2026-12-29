@@ -14,7 +14,6 @@ using Avalonia.Data;
 using Avalonia.Data.Converters;
 using System.Threading.Tasks;
 using System.IO;
-using ReactiveUI;
 using Avalonia86.Converters;
 using Avalonia86.DialogBox;
 using Avalonia86.Localization;

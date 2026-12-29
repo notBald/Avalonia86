@@ -7,7 +7,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using DynamicData;
-using ReactiveUI;
+using Avalonia86.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -221,7 +221,7 @@ public partial class dlgUpdater : BaseWindow
     }
 }
 
-public class dlgUpdaterModel : ReactiveObject, IDisposable
+public class dlgUpdaterModel : ModelBase, IDisposable
 {
     private dlgUpdaterModel _me;
     private IDtoNAME _sel_os, _sel_arch;
@@ -792,7 +792,6 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
 
             _subscription = _dm.Artifacts.Connect()
                 .Filter(s => !s.FileName.Contains("source", StringComparison.OrdinalIgnoreCase))
-                //.ObserveOn(RxSchedulers.MainThreadScheduler) //<-- We switch over to the UI thread.
                 .Bind(out _artifacts)
                 .Subscribe();
         }

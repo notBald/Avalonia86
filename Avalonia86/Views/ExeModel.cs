@@ -3,10 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using ReactiveUI;
+using Avalonia86.ViewModels;
 
 namespace Avalonia86.Views;
-public class ExeModel : ReactiveObject
+public class ExeModel : ModelBase
 {
     public long? ID { get; set; }
     public string Name { get; set; }

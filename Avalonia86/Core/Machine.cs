@@ -2,7 +2,6 @@
 using Avalonia86.ViewModels;
 using Avalonia86.Xplat;
 using Avalonia.Threading;
-using ReactiveUI;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;

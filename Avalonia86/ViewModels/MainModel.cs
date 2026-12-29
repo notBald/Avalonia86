@@ -1,16 +1,17 @@
-﻿using Avalonia86.Core;
+﻿using Avalonia.Threading;
+using Avalonia86.Core;
 using Avalonia86.Views;
 using DynamicData;
 using DynamicData.Binding;
-using ReactiveUI;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 
 namespace Avalonia86.ViewModels;
 
-internal class MainModel : ReactiveObject, IDisposable
+internal class MainModel : ModelBase, IDisposable
 {
     /// <summary>
     /// Needed until this feature gets implemented:
@@ -243,13 +244,16 @@ internal class MainModel : ReactiveObject, IDisposable
         Settings.RefreshVMs();
         Settings.RefreshCats();
 
+        //The search filter updates the list, so it has to run on the UI thread.
+        var ui_thread = new SynchronizationContextScheduler(new AvaloniaSynchronizationContext(DispatcherPriority.Default));
+
         //This is used to filter on the search string.
         var predicates =
             //This is a more "correct" way of detecting changes. Category filtering use the
             // "this.PropertyChanged += MainModel_PropertyChanged;" method instead.
-            this.WhenAnyValue(vm => vm.FilterMachines)
+            this.WhenValueChanged(vm => vm.FilterMachines)
             .DistinctUntilChanged()
-            .Throttle(TimeSpan.FromMilliseconds(200), RxSchedulers.MainThreadScheduler)
+            .Throttle(TimeSpan.FromMilliseconds(200), ui_thread)
             .Select(
                 text =>
                 {

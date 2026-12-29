@@ -3,7 +3,7 @@ using Avalonia86.Localization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
-using ReactiveUI;
+using Avalonia86.ViewModels;
 using System.Collections.Generic;
 using System.IO;
 
@@ -17,7 +17,7 @@ public partial class ctrlSetExecutable : UserControl
     }
 }
 
-public class ctrlSetExecutableModel : ReactiveObject
+public class ctrlSetExecutableModel : ModelBase
 {
     private ExeModel _exeModel;
 

@@ -1,14 +1,11 @@
 ﻿using Avalonia;
-using Avalonia.Threading;
 using Avalonia86.Core;
 using Avalonia86.Tools;
 using Avalonia86.Views;
 using Avalonia86.Xplat;
-using ReactiveUI.Builder;
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Reactive.Concurrency;
 using static System.Net.Mime.MediaTypeNames;
 
 namespace Avalonia86;
@@ -180,17 +177,7 @@ internal static class Program
     {
         return AppBuilder.Configure<App>()
             .UsePlatformDetect()
-            .LogToTrace()
-            .AfterSetup(_ =>
-            {
-                //ReactiveUI must be started before anything uses it, otherwise "WhenAnyValue" throws an exception.
-                //
-                //It also needs to know about the UI thread, or it will do its work on a background thread.
-                RxAppBuilder.CreateReactiveUIBuilder()
-                    .WithMainThreadScheduler(new SynchronizationContextScheduler(new AvaloniaSynchronizationContext(DispatcherPriority.Default)))
-                    .WithCoreServices()
-                    .BuildApp();
-            });
+            .LogToTrace();
     }
 
     private static bool CheckRunningManagerAndAbort(string[] args, string window_title)

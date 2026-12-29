@@ -5,7 +5,7 @@ using Avalonia86.Core;
 using Avalonia86.DialogBox;
 using Avalonia86.Localization;
 using Avalonia86.Tools;
-using ReactiveUI;
+using Avalonia86.ViewModels;
 using System;
 using System.Threading;
 
@@ -195,7 +195,7 @@ public partial class dlgCloneVM : Window
     }
 }
 
-internal class dlgCloneModel : ReactiveObject
+internal class dlgCloneModel : ModelBase
 {
     private string _clone_name, _org_name;
     private bool _is_working;

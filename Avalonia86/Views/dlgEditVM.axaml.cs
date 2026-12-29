@@ -5,7 +5,6 @@ using Avalonia86.DialogBox;
 using Avalonia86.Localization;
 using Avalonia86.Tools;
 using Avalonia86.ViewModels;
-using ReactiveUI;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -114,7 +113,7 @@ public partial class dlgEditVM : BaseWindow
     }
 }
 
-internal class dlgEditModel : ReactiveObject
+internal class dlgEditModel : ModelBase
 {
     private dlgEditModel _me;
     private string _name, _desc, _com, _path = "< path goes here >";

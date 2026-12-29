@@ -1,7 +1,7 @@
-﻿﻿using Avalonia86.Views;
+﻿using Avalonia86.Views;
 using Avalonia.Threading;
 using DynamicData;
-using ReactiveUI;
+using Avalonia86.ViewModels;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -50,7 +50,7 @@ public enum UpdateStage
 /// done on a background thread. Only one job can run at a time, with one exception: Update86Box can
 /// be called while a fetch is still running, so that one don't have to wait for the changelog.
 /// </remarks>
-public class Download86Manager : ReactiveObject
+public class Download86Manager : ModelBase
 {
     private const string JENKINS_BASE_URL = "https://ci.86box.net/job/86Box";
     private const string JENKINS_LASTBUILD = JENKINS_BASE_URL + "/lastSuccessfulBuild";

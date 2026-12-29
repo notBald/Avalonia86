@@ -1,7 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using ReactiveUI;
+using Avalonia86.ViewModels;
 using Avalonia86.Localization;
 using Avalonia86.Tools;
 using Avalonia86.Xplat;
@@ -187,7 +187,7 @@ public partial class dlgAddExe : Window
     }
 }
 
-internal class dlgAddExeModel : ReactiveObject
+internal class dlgAddExeModel : ModelBase
 {
     dlgAddExeModel _me;
     private string _rom_dir, _exe_path, _exe_ver, _asset_dir;

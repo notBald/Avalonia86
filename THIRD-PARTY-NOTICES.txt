@@ -135,14 +135,6 @@ SkiaSharp, HarfBuzzSharp
   Copyright (c) 2015-2016 Xamarin, Inc.
   Copyright (c) 2017-2018 Microsoft Corporation.
 
-ReactiveUI
-  https://github.com/reactiveui/ReactiveUI
-  Copyright (c) .NET Foundation and Contributors
-
-Splat
-  https://github.com/reactiveui/splat
-  Copyright (c) ReactiveUI and Contributors
-
 DynamicData
   https://github.com/reactivemarbles/DynamicData
   Copyright (c) Roland Pheasant 2011-2022

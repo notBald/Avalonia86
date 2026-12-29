@@ -6,7 +6,7 @@ using Avalonia86.DialogBox;
 using Avalonia86.Localization;
 using Avalonia86.Tools;
 using Avalonia86.Xplat;
-using ReactiveUI;
+using Avalonia86.ViewModels;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -335,7 +335,7 @@ public partial class dlgAddVM : BaseWindow
     }
 }
 
-internal class dlgAddVMModel : ReactiveObject
+internal class dlgAddVMModel : ModelBase
 {
     private string _name, _install_path;
     private int _tab_idx = 0;

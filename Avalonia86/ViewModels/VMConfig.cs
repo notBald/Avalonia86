@@ -1,7 +1,6 @@
 ﻿using Avalonia86.Core;
 using Avalonia86.Localization;
 using Avalonia86.Tools;
-using ReactiveUI;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -15,7 +14,7 @@ namespace Avalonia86.ViewModels;
 /// <remarks>
 /// These objects are short-lived/recreated when swaping between machines. 
 /// </remarks>
-public class VMConfig : ReactiveObject
+public class VMConfig : ModelBase
 {
     private readonly RawConfig _config;
     Dictionary<string, string> _machine, _other, _video, _sound, _floppy, _hdd, _input;
