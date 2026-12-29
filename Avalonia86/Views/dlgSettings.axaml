@@ -101,7 +101,7 @@
 								<Label Content="{DynamicResource Cfg.PathRoms}"
 									   Target="{Binding ElementName=tbROM}"
 									   Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3"/>
-								<TextBox Text="{Binding ROMDir}" Name="tbROM" Watermark="Default is roms folder in 86Box's folder"
+								<TextBox Text="{Binding ROMDir}" Name="tbROM" PlaceholderText="Default is roms folder in 86Box's folder"
 									   Grid.Row="6" Grid.Column="0"/>
 								<Button Content="{DynamicResource Dlg.BrowseDots}" Click="btnBrowse_rom_Click"
 										Grid.Row="6" Grid.Column="2"/>
@@ -109,7 +109,7 @@
 								<Label Content="{DynamicResource Cfg.PathAssets}"
 									   Target="{Binding ElementName=tbAss}"
 									   Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="3"/>
-								<TextBox Text="{Binding AssetDir}" Name="tbAss" Watermark="Default assets is determined by 86Box"
+								<TextBox Text="{Binding AssetDir}" Name="tbAss" PlaceholderText="Default assets is determined by 86Box"
 									   Grid.Row="8" Grid.Column="0"/>
 								<Button Content="{DynamicResource Dlg.BrowseDots}" Click="btnBrowse_asset_Click"
 										Grid.Row="9" Grid.Column="2"/>

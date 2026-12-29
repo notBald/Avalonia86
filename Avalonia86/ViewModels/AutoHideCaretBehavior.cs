@@ -20,7 +20,7 @@ namespace Avalonia86.ViewModels;
 //    <Grid>
 //        <TextBox x:Name="SearchBox"
 //                 Text="{Binding FilterMachines, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-//                 Watermark="Filter machines...">
+//                 PlaceholderText="Filter machines...">
 //            <i:Interaction.Behaviors>
 //                <b:AutoHideCaretBehavior IdleAfter = "0:0:5" />
 //            </i:Interaction.Behaviors>

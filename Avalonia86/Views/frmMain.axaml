@@ -532,7 +532,7 @@
 				</Grid.ColumnDefinitions>
 				<Border Grid.Column="0" BorderThickness="1" BorderBrush="{DynamicResource listVMs_BorderBrush}">
 					<DockPanel>
-						<TextBox Watermark="{DynamicResource Search.Filter}" Text="{Binding FilterMachines}" DockPanel.Dock="Bottom" BorderThickness="0" Name="SearchBox">
+						<TextBox PlaceholderText="{DynamicResource Search.Filter}" Text="{Binding FilterMachines}" DockPanel.Dock="Bottom" BorderThickness="0" Name="SearchBox">
 							<i:Interaction.Behaviors>
 								<vm:AutoHideCaretBehavior IdleAfter = "0:0:5" />
 							</i:Interaction.Behaviors>

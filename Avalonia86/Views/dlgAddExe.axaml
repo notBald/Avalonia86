@@ -77,7 +77,7 @@
 								<Label Content="{DynamicResource Axe.PathRoms}"
 									   Target="{Binding ElementName=tbROM}"
 									   Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="3"/>
-								<TextBox Text="{Binding RomDir}" Name="tbROM" Watermark="Default is roms folder in 86Box's folder"
+								<TextBox Text="{Binding RomDir}" Name="tbROM" PlaceholderText="Default is roms folder in 86Box's folder"
 									   Grid.Row="4" Grid.Column="0"/>
 								<Button Content="{DynamicResource Dlg.BrowseDots}" Click="btnRomBrowse_click"
 										Grid.Row="4" Grid.Column="2"/>
@@ -85,7 +85,7 @@
 								<Label Content="{DynamicResource Axe.PathAssets}"
 									   Target="{Binding ElementName=tbASS}"
 									   Grid.Row="5" Grid.Column="0" Grid.ColumnSpan="3"/>
-								<TextBox Text="{Binding AssetDir}" Name="tbASS" Watermark="Default is that 86Box finds the asset folder"
+								<TextBox Text="{Binding AssetDir}" Name="tbASS" PlaceholderText="Default is that 86Box finds the asset folder"
 									   Grid.Row="6" Grid.Column="0"/>
 								<Button Content="{DynamicResource Dlg.BrowseDots}" Click="btnAssBrowse_click"
 										Grid.Row="6" Grid.Column="2"/>
@@ -103,9 +103,9 @@
 							<DockPanel Margin="9">
 								<StackPanel DockPanel.Dock="Top">
 									<Label Content="{DynamicResource Axe.DescriptiveName}" Target="{Binding ElementName=tbName}" />
-									<TextBox Name="tbName" Text="{Binding Name}" IsEnabled="{Binding HasPath}" Watermark="{Binding NameMark, Mode=OneWay}" />
+									<TextBox Name="tbName" Text="{Binding Name}" IsEnabled="{Binding HasPath}" PlaceholderText="{Binding NameMark, Mode=OneWay}" />
 									<Label Content="{DynamicResource Axe.CorrectVersion}" Target="{Binding ElementName=tbVersion}" />
-									<TextBox Name="tbVersion" Text="{Binding Version}" IsEnabled="{Binding HasPath}" Watermark="{Binding VerMark, Mode=OneWay}" />
+									<TextBox Name="tbVersion" Text="{Binding Version}" IsEnabled="{Binding HasPath}" PlaceholderText="{Binding VerMark, Mode=OneWay}" />
 									<Label Content="{DynamicResource Axe.Comment}" Target="{Binding ElementName=tbComment}" />
 								</StackPanel>
 								<TextBox Name="tbComment" Text="{Binding Comment}" AcceptsReturn="True" />

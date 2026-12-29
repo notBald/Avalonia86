@@ -52,7 +52,7 @@
 							<Grid>
 								<StackPanel IsVisible="{Binding !IsWorking, Mode=OneWay}">
 									<TextBlock Text="{DynamicResource Cln.NameOfClone}" Margin="2, 25, 2, 2"/>
-									<TextBox Name="tbName" Watermark="{DynamicResource Wm.EnterName}" Text="{Binding CloneName}" />
+									<TextBox Name="tbName" PlaceholderText="{DynamicResource Wm.EnterName}" Text="{Binding CloneName}" />
 								</StackPanel>
 								<StackPanel IsVisible="{Binding IsWorking, Mode=OneWay}">
 									<TextBlock Text="{DynamicResource Cln.CopyInProgress}" Margin="2, 25, 2, 2"/>

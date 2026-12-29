@@ -262,6 +262,9 @@ internal class MainModel : ReactiveObject, IDisposable
                     );
                 });
 
+        //"Sort" is marked as obsolete, with "SortAndBind" as the faster replacement. It's not a one to one replacement, as it
+        //adds items where "Sort" moves them. That makes the UI lose track of the selected machine or category more often, for
+        //instance when adding a new machine. TODO: Use SortAndBind
         Settings.Machines.Connect()
             .Filter(x => _cat_idx == 0 || x.VMCat.IsChecked)
             .Filter(predicates)

@@ -71,7 +71,7 @@
 										<Border VerticalAlignment="Center" Grid.Row="0" Grid.Column="0">
 											<TextBlock Text="{DynamicResource Add.Name}"/>
 										</Border>
-										<TextBox Name="tbName" Text="{Binding Name}" Watermark="{DynamicResource Wm.EnterName}" Grid.Row="0" Grid.Column="2" />
+										<TextBox Name="tbName" Text="{Binding Name}" PlaceholderText="{DynamicResource Wm.EnterName}" Grid.Row="0" Grid.Column="2" />
 										<!-- Spacer row 1 -->
 										<Border VerticalAlignment="Center" Grid.Row="2" Grid.Column="0">
 											<TextBlock Text="{DynamicResource Add.Category}"/>
@@ -79,7 +79,7 @@
 										<AutoCompleteBox Grid.Column="2" Grid.Row="2"
 												IsTextCompletionEnabled="True"
 												FilterMode="Contains"
-												Watermark="{Binding DefaultCategory}"
+												PlaceholderText="{Binding DefaultCategory}"
 												ItemsSource="{Binding Categories}"
 												Text="{Binding Category}">
 											<i:Interaction.Behaviors>
@@ -97,12 +97,12 @@
 						<Grid RowDefinitions="*, *, 5" VerticalAlignment="Stretch">
 							<gb:GroupBox Header="{DynamicResource Grp.Description}" Theme="{StaticResource GroupBoxClassic}" Grid.Row="0">
 								<Border Padding="20, 10">
-									<TextBox Text="{Binding Description}" Watermark="{DynamicResource Wm.EnterDesc}" AcceptsReturn="True" TextWrapping="Wrap"/>
+									<TextBox Text="{Binding Description}" PlaceholderText="{DynamicResource Wm.EnterDesc}" AcceptsReturn="True" TextWrapping="Wrap"/>
 								</Border>
 							</gb:GroupBox>
 							<gb:GroupBox Header="{DynamicResource Grp.Comment}" Theme="{StaticResource GroupBoxClassic}" Grid.Row="1">
 								<Border Padding="20, 10">
-									<TextBox Text="{Binding Comment}" Watermark="{DynamicResource Wm.EnterComment}" AcceptsReturn="True" TextWrapping="Wrap"/>
+									<TextBox Text="{Binding Comment}" PlaceholderText="{DynamicResource Wm.EnterComment}" AcceptsReturn="True" TextWrapping="Wrap"/>
 								</Border>
 							</gb:GroupBox>
 						</Grid>

@@ -16,7 +16,7 @@
 					 AcceptsReturn="True"
 					 TextWrapping="Wrap"
 					 BorderThickness="0"
-					 Watermark="{DynamicResource Wm.DescribeVm}"
+					 PlaceholderText="{DynamicResource Wm.DescribeVm}"
 					 Padding="0, 0, 4, 4"
 					 />
 		</DockPanel>
@@ -27,7 +27,7 @@
 						 AcceptsReturn="True" 
 						 TextWrapping="Wrap" 
 						 BorderThickness="0" 
-						 Watermark="{DynamicResource Wm.EnterNotes}"
+						 PlaceholderText="{DynamicResource Wm.EnterNotes}"
 						 Padding="0, 0, 4, 4"
 						 />
 			</ScrollViewer>
