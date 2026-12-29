@@ -388,9 +388,12 @@ internal static class VMCenter
         vm.RefreshNameAndIcon();
         
         //Ensures that the edited machine continues to be displayed
-        if (is_selected && current_cat != null)
+        if (is_selected)
         {
-            m.CategoryName = category;
+            if (current_cat != null)
+                m.CategoryName = category;
+
+            //The list can lose the selection when a new name moves the machine to another position.
             m.Machine = vm;
         }
 
