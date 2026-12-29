@@ -39,7 +39,9 @@ public static class OfficialBuilds
     /// </summary>
     public static readonly IReadOnlyDictionary<int, string> Known = new Dictionary<int, string>
     {
+        [12316] = "v7.0 Beta",
         [9001] = "v6.0",
+        [8950] = "v6.0 Beta",
         [8200] = "v5.3",
         [8000] = "v5.2",
         [7777] = "v5.1",
