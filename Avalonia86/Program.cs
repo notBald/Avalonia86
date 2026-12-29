@@ -1,14 +1,14 @@
 ﻿using Avalonia;
-#if !NET10_0_OR_GREATER
-using Avalonia.ReactiveUI;
-#endif
+using Avalonia.Threading;
 using Avalonia86.Core;
 using Avalonia86.Tools;
 using Avalonia86.Views;
 using Avalonia86.Xplat;
+using ReactiveUI;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Reactive.Concurrency;
 using static System.Net.Mime.MediaTypeNames;
 
 namespace Avalonia86;
@@ -178,22 +178,20 @@ internal static class Program
 
     private static AppBuilder BuildAvaloniaApp(string[] args, bool withLife = true)
     {
-        var builder = AppBuilder.Configure<App>();
-
-#if NET10_0_OR_GREATER
-        // Avalonia 12.0+ with native Wayland support
-        builder = builder
-            .UsePlatformDetect()
-            .LogToTrace();
-#else
-        // Avalonia 11.x - use platform detect (X11/XWayland)
-        builder = builder
+        return AppBuilder.Configure<App>()
             .UsePlatformDetect()
             .LogToTrace()
-            .UseReactiveUI();
-#endif
+            .AfterSetup(_ =>
+            {
+                //This is what "UseReactiveUI()" did in Avalonia 11.
 
-        return builder;
+                //Stops ReactiveUI from looking for WPF, Winforms, etc. That's harmless, but gives a lot of exceptions in the
+                //debug window. Must be done before anything else from ReactiveUI is used.
+                PlatformRegistrationManager.SetRegistrationNamespaces(RegistrationNamespace.Avalonia);
+
+                //Without this, ReactiveUI does not know about the UI thread, and will do its work on a background thread.
+                RxApp.MainThreadScheduler = new SynchronizationContextScheduler(new AvaloniaSynchronizationContext(DispatcherPriority.Default));
+            });
     }
 
     private static bool CheckRunningManagerAndAbort(string[] args, string window_title)

@@ -50,14 +50,14 @@ mkdir -p dist pub
 #   $1 = profile, $2 = runtime, $3 = name of the zip
 publish_zip() {
   echo "=== $1"
-  dotnet publish Avalonia86 -p:PublishProfile="$1" -p:Platform=AnyCPU -r "$2" -f net6.0 -c Release-MSDB -o "dist/$2"
+  dotnet publish Avalonia86 -p:PublishProfile="$1" -p:Platform=AnyCPU -r "$2" -f net10.0 -c Release-MSDB -o "dist/$2"
 
   # zip adds to existing files, so remove the old one
   rm -f "pub/$3"
   (cd "dist/$2" && zip -q -r "../../pub/$3" .)
 }
 
-# Builds a self contained AppImage. (net10.0 with native Wayland support)
+# Builds a self contained AppImage.
 #   $1 = runtime, $2 = name of the AppImage
 publish_appimage() {
   echo "=== $1"

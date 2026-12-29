@@ -1,6 +1,6 @@
 # Build Environment Setup Guide: Avalonia86
 
-Guide for setting up a Linux Mint VM to build **Avalonia86** targeting **.NET 10 (X and Wayland)** and **.NET 6 (Windows 7 - 11)**.
+Guide for setting up a Linux Mint VM to build **Avalonia86** for Linux, Windows and Mac, using **.NET 10**.
 
 ## 1. Prerequisites \& Downloads
 
@@ -25,7 +25,7 @@ Create a new VM in VirtualBox. These settings work:
 
 *  Insert the CD Image in the virtual CD drive and follow on screen instructions
 
-## 4. Install .NET SDKs (Script Method)
+## 4. Install the .NET SDK (Script Method)
 
 Once Linux Mint is installed, open a terminal. Run the following to install .NET without package manager conflicts.
 
@@ -40,11 +40,8 @@ chmod +x dotnet-install.sh
 
 This is the Microsoft supported method to install .Net. You can also use the package manager. This script will be saved in your "home" folder, so you'll now have a file called "dotnet-install.sh".
 
-# Install .NET 10 (For Linux/Wayland)
+# Install .NET 10
 ./dotnet-install.sh --channel 10.0
-
-# Install .NET 6 (For Windows Build)
-./dotnet-install.sh --channel 6.0
 
 ```
 
@@ -67,13 +64,13 @@ Alternatively open the file using "nano \~/.bashrc"
 
 ## 5. Verification
 
-Ensure both SDKs are visible to the system:
+Ensure the SDK is visible to the system:
 
 ```bash
 dotnet --list-sdks
 ```
 
-> You should see both `6.0.x` and `10.0.x` in the output list. If you get a "command not fount", reopen the terminal window.
+> You should see `10.0.x` in the output list. If you get a "command not fount", reopen the terminal window.
 
 ## 6. Clone the Project
 
@@ -104,9 +101,5 @@ chmod +x build.sh
 
 ## 8. Output Location
 
-After the build completes, the output files are located in the following directories:
-*   **Linux (Wayland):** `\~/src/Avalonia86/Avalonia86/bin/Release/net10.0/publish/`
-*   **Windows:** `\~/src/Avalonia86/Avalonia86/bin/Release/net6.0/publish/`
-
-But the script will put the final files here:
-*   `\~/src/Avalonia86/pub/
+After the build completes, the packages are here:
+*   `\~/src/Avalonia86/pub/`

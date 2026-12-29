@@ -6,14 +6,11 @@
 
 ## What's New
 
-### v1.5.0 - Linux Platform Upgrade
+### .NET 10 and Avalonia 12 on all platforms
 
-- **Avalonia 12.0 on Linux**: Upgraded to Avalonia 12.0 (.NET 10.0) for improved Linux support
-- **X11/XWayland Support**: Runs natively on X11 and via XWayland on Wayland compositors
-- **Multi-Target Framework**: 
-  - Windows/macOS: .NET 6.0 (Avalonia 11.3.x) for maximum compatibility
-  - Linux: .NET 10.0 (Avalonia 12.0) with latest platform improvements
-- **AppImage Distribution**: Easy installation on Linux with AppImage format
+- Windows and macOS now use .NET 10 and Avalonia 12, same as Linux
+- Needs Windows 10 version 1607 or newer, same as 86Box 7.0
+- For older versions of Windows and macOS, use [Avalonia86 v1.5.5](https://github.com/notBald/Avalonia86/releases/tag/v1.5.5)
 
 ## Features
 
@@ -41,15 +38,17 @@ System requirements are the same as for 86Box / PCBox. Additionally, the followi
 
 - [86Box 2.0](https://github.com/86Box/86Box/releases) or later (earlier builds are untested)
 
-### Self-contained builds
+### Platforms
 
-Starting from this version, official release builds are **self-contained** — the .NET runtime is bundled inside the application. You do **not** need to install .NET separately.
+All platforms use .NET 10 and Avalonia 12.
 
-| Platform | Target Framework | Avalonia Version | Notes |
-|----------|-----------------|------------------|-------|
-| **Windows** | .NET 6.0 | 11.3.x | Compatible with Windows 7+ |
-| **Linux** | .NET 10.0 | 12.0 | X11 native, Wayland via XWayland |
-| **macOS** | .NET 6.0 | 11.3.x | Compatible with macOS 10.15+ |
+| Platform | Requirements | .NET 10 runtime |
+|----------|--------------|-----------------|
+| **Windows** | Windows 10 version 1607 or newer (Windows 11 on ARM) | Must be installed |
+| **Linux** | X11, or Wayland via XWayland | Included in the AppImage |
+| **macOS** | macOS 15 or newer is what .NET 10 supports. Older versions are untested. | Must be installed |
+
+For older versions of Windows and macOS, use [Avalonia86 v1.5.5](https://github.com/notBald/Avalonia86/releases/tag/v1.5.5).
 
 ### Linux Display Server Support
 
@@ -73,16 +72,9 @@ Avalonia86 uses the X11 backend on Linux. On Wayland compositors, it runs throug
 
 ![Install .Net](/images/win_1.png?raw=true)
 
-You may have to install .NET 6.0. In that case, you will get a message like the one above. If the link in the message doesn't work, you can get it [here](https://dotnet.microsoft.com/en-us/download/dotnet/6.0). You only need the runtime, not the SDK. Newer versions of .NET will not work.
+You may have to install .NET 10. In that case, you will get a message like the one above. If the link in the message doesn't work, you can get it [here](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). You only need the runtime, not the SDK.
 
-### Windows 7 and 8.1
-
-Avalonia86 runs on Windows 7 (Service Pack 1) and newer. On these older versions of Windows, .NET 6.0 also needs:
-
-- Microsoft Visual C++ 2015-2019 Redistributable
-- The update KB3063858 (only Windows 7)
-
-You will find links to both [here](https://learn.microsoft.com/en-us/dotnet/core/install/windows).
+Avalonia86 needs Windows 10 version 1607 or newer. If you have an older version of Windows, use [Avalonia86 v1.5.5](https://github.com/notBald/Avalonia86/releases/tag/v1.5.5).
 
 ## Using on Linux
 
@@ -112,27 +104,11 @@ For older builds, see the [Linux Guide](Linux.md).
 4. Choose the `Release` or `Debug` configuration
 5. Build the solution
 
-### Multi-Target Framework
+### Building releases
 
-The project supports multiple target frameworks:
+The .NET 10 SDK is needed for all platforms. In Visual Studio, use "Publish" and pick a profile.
 
-- **net6.0**: For Windows and macOS compatibility (Avalonia 11.3.x)
-- **net10.0**: For Linux with latest Avalonia 12.0 platform improvements (Avalonia 12.0)
-
-### Building self-contained releases
-
-```sh
-# Windows x64 (net6.0)
-dotnet publish Avalonia86 -r win-x64 -f net6.0 -c Release --self-contained true
-
-# Linux x64 (net10.0)
-dotnet publish Avalonia86 -r linux-x64 -f net10.0 -c Release --self-contained true
-
-# macOS ARM64 (net6.0)
-dotnet publish Avalonia86 -r osx-arm64 -f net6.0 -c Release --self-contained true
-```
-
-Or use `build.sh` on Linux to make the release packages. It builds for Linux, and asks if you want to build for Windows and Mac too. Those use the publish profiles, so they need .NET 6 to be installed.
+On Linux, use `build.sh` to make the release packages. It builds for Linux, and asks if you want to build for Windows and Mac too. See [Building.md](Building.md) for how to set up Linux Mint for this.
 
 ### Building AppImage
 
