@@ -4,7 +4,7 @@ using Avalonia86.Core;
 using Avalonia86.Tools;
 using Avalonia86.Views;
 using Avalonia86.Xplat;
-using ReactiveUI;
+using ReactiveUI.Builder;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -183,14 +183,13 @@ internal static class Program
             .LogToTrace()
             .AfterSetup(_ =>
             {
-                //This is what "UseReactiveUI()" did in Avalonia 11.
-
-                //Stops ReactiveUI from looking for WPF, Winforms, etc. That's harmless, but gives a lot of exceptions in the
-                //debug window. Must be done before anything else from ReactiveUI is used.
-                PlatformRegistrationManager.SetRegistrationNamespaces(RegistrationNamespace.Avalonia);
-
-                //Without this, ReactiveUI does not know about the UI thread, and will do its work on a background thread.
-                RxApp.MainThreadScheduler = new SynchronizationContextScheduler(new AvaloniaSynchronizationContext(DispatcherPriority.Default));
+                //ReactiveUI must be started before anything uses it, otherwise "WhenAnyValue" throws an exception.
+                //
+                //It also needs to know about the UI thread, or it will do its work on a background thread.
+                RxAppBuilder.CreateReactiveUIBuilder()
+                    .WithMainThreadScheduler(new SynchronizationContextScheduler(new AvaloniaSynchronizationContext(DispatcherPriority.Default)))
+                    .WithCoreServices()
+                    .BuildApp();
             });
     }
 

@@ -792,7 +792,7 @@ public class dlgUpdaterModel : ReactiveObject, IDisposable
 
             _subscription = _dm.Artifacts.Connect()
                 .Filter(s => !s.FileName.Contains("source", StringComparison.OrdinalIgnoreCase))
-                //.ObserveOn(RxApp.MainThreadScheduler) //<-- We switch over to the UI thread.
+                //.ObserveOn(RxSchedulers.MainThreadScheduler) //<-- We switch over to the UI thread.
                 .Bind(out _artifacts)
                 .Subscribe();
         }

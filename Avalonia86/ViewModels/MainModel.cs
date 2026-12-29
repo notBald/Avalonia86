@@ -249,7 +249,7 @@ internal class MainModel : ReactiveObject, IDisposable
             // "this.PropertyChanged += MainModel_PropertyChanged;" method instead.
             this.WhenAnyValue(vm => vm.FilterMachines)
             .DistinctUntilChanged()
-            .Throttle(TimeSpan.FromMilliseconds(200), RxApp.MainThreadScheduler)
+            .Throttle(TimeSpan.FromMilliseconds(200), RxSchedulers.MainThreadScheduler)
             .Select(
                 text =>
                 {
