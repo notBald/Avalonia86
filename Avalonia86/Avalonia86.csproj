@@ -32,13 +32,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.0.0" />
-    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.0.0" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.0.0" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.0" />
-    <PackageReference Include="Avalonia.Themes.Simple" Version="12.0.0" />
+    <PackageReference Include="Avalonia" Version="12.0.5" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.0.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.0.5" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.5" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="12.0.5" />
     <PackageReference Include="DynamicData" Version="9.5.0" />
-    <PackageReference Include="Xaml.Behaviors.Interactivity" Version="12.0.0" />
+    <PackageReference Include="Xaml.Behaviors.Interactivity" Version="12.0.7" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(Configuration)'=='Debug-MSDB' Or '$(Configuration)'=='Release-MSDB'">
